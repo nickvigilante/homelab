@@ -58,7 +58,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: factordb
-              image: ghcr.io/nickvigilante/factordb:REPLACE_WITH_SHA7
+              image: ghcr.io/nickvigilante/factordb:35aacec
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
