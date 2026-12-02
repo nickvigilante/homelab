@@ -2,12 +2,18 @@
 # (built into the same image) and uploads the primality certificates,
 # credited to the factordb token. About 5 minutes per number at 1,500 digits.
 #
-# A Deployment, unlike the factoring CronJob, because a run hardly ever ends:
-# `certify 1000000` is only an upper bound, and --max-hours caps each number,
-# not the run. It exits with status 1 if the quota check before an upload
-# fails (that certificate is lost: the next start picks new numbers at
-# random), with 0 if factordb has no uncertified PRPs left, and with 2 on
-# HTTP 429. The pod restarts after each. A 429 restart stops at the lockout
+# A Deployment, unlike the factoring CronJob, because a run lasts hours:
+# `certify 100` certifies up to 100 numbers (about 8 hours), and --max-hours
+# caps each number, not the run. It exits with status 0 after those 100 or if
+# factordb has no uncertified PRPs left, with status 1 if the quota check
+# before an upload fails (that certificate is lost: the next start picks new
+# numbers at random), and with 2 on HTTP 429. The pod restarts after each.
+#
+# Keep the count small. certify fetches 10x the count as candidates in one
+# primo_batch request (at most 32,000), and the client gives up after 60 s.
+# `certify 1000000` asked for 32,000 numbers, about 30 MB: every attempt timed
+# out and still spent about 30 MB and 74 s of the 800 s processing-time quota,
+# and each restart repeated it. 100 fetches 1,000 numbers, about 1 MB. A 429 restart stops at the lockout
 # check before sending any request, so the crash-loop backoff costs nothing
 # but a KubePodCrashLooping alert, which a 429 deserves. Never add --force.
 #
@@ -51,7 +57,7 @@ spec:
           imagePullPolicy: IfNotPresent
           args:
             - certify
-            - "1000000"
+            - "100"
             - --max-hours=2
             - --state-dir=/data
           env:
