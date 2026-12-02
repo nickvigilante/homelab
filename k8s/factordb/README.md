@@ -10,6 +10,8 @@ Source, Dockerfile and image build live in [nickvigilante/factordb](https://gith
 - `external-secret.yaml` syncs the API token from BWS into Secret `factordb-token`.
 - `netpol-default-deny.yaml` refuses all ingress, since the worker serves nothing.
 - `factordb-cronjob.yaml` runs `factordb forever` every 10 minutes, one run at a time, pinned to gandalf.
+- `deployment.yaml` runs `factordb certify` as Deployment `factordb-certify`, which proves PRPs with CM's `ecpp` and uploads the certificates; see the comment at its top for why it is a Deployment.
+  `ecpp` is single-threaded, so scale it with `replicas`, one core and up to 3 GiB each.
 
 Reconciled by the `factordb` Flux Kustomization (`clusters/gandalf/factordb.yaml`).
 
@@ -60,6 +62,13 @@ Follow a run, one line per number:
 kubectl -n factordb logs -f job/<job-name>
 ```
 
-Pause the worker by setting `suspend: true` in `factordb-cronjob.yaml`.
-To move to a newer build, change the image tag to the new `main` commit's short SHA.
+Follow the certifier, one line per number (`certified id … and uploaded`; also watch for `could not certify` and `now P; not uploaded`):
+
+```bash
+kubectl -n factordb logs -f deploy/factordb-certify
+```
+
+Pause the factoring worker by setting `suspend: true` in `factordb-cronjob.yaml`, and the certifier with `replicas: 0`.
+To replace a running factoring Job, suspend the CronJob first: deleting the Job right on a tick lets the CronJob start a new pod while the old one is still stopping.
+To move to a newer build, change both image tags to the new `main` commit's short SHA.
 Once the 20–59 digit clearing run reports `no composites of 20-59 digits left to work on`, change `--digits` to `70` for the normal workload.
