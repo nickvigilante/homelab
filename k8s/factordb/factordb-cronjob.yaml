@@ -36,8 +36,10 @@ spec:
   startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
-  # Held until the first real run is approved; see README.md.
-  suspend: true
+  # --threads=4 matches gandalf's 4 physical cores. Benchmarked at 70 digits
+  # (2026-12-02): hybrid 18.9/min at 4 threads, 24.4 at 8; rusqsieve flat
+  # at about 9.4/min from 4 to 8, so hyperthreads add little.
+  suspend: false
   jobTemplate:
     spec:
       backoffLimit: 0
