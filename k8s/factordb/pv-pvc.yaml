@@ -1,0 +1,21 @@
+# State for the factordb worker: factordb.sqlite (WAL mode), lockout.json and
+# primality.jsonl. SQLite WAL needs real file locking, so this must be local
+# disk, never NFS or SMB. local-path provisions under
+# /var/lib/rancher/k3s/storage on whichever node the pod lands on, and the
+# CronJob pins that to gandalf.
+#
+# Not backed up on purpose: the database keeps finished numbers for 24 hours
+# (--retain-hours) and capped at 256 MB (--max-db-mb), so it is a working
+# cache, and factordb.com holds the results that matter.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: factordb-state
+  namespace: factordb
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
