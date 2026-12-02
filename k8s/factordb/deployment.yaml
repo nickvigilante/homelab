@@ -1,0 +1,89 @@
+# factordb certify: proves factordb PRPs of 1500+ digits with CM's `ecpp`
+# (built into the same image) and uploads the primality certificates,
+# credited to the factordb token. About 5 minutes per number at 1,500 digits.
+#
+# A Deployment, unlike the factoring CronJob, because a run hardly ever ends:
+# `certify 1000000` is only an upper bound, and --max-hours caps each number,
+# not the run. It exits with status 1 if the quota check before an upload
+# fails (that certificate is lost: the next start picks new numbers at
+# random), with 0 if factordb has no uncertified PRPs left, and with 2 on
+# HTTP 429. The pod restarts after each. A 429 restart stops at the lockout
+# check before sending any request, so the crash-loop backoff costs nothing
+# but a KubePodCrashLooping alert, which a 429 deserves. Never add --force.
+#
+# ecpp is single-threaded: for more throughput raise `replicas`, not threads.
+# Replicas pick at random from 10x as many candidates as they need, so they
+# rarely duplicate work. They share /data with the CronJob, so a 429 seen by
+# either blocks both, which is right because they share gandalf's address.
+# `certify` never opens factordb.sqlite; it writes scratch files under
+# /data/certify/<id> and keeps them only when ecpp fails.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: factordb-certify
+  namespace: factordb
+  labels:
+    app: factordb-certify
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: factordb-certify
+  template:
+    metadata:
+      labels:
+        app: factordb-certify
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: gandalf
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: certify
+          image: ghcr.io/nickvigilante/factordb:fc7538a
+          imagePullPolicy: IfNotPresent
+          args:
+            - certify
+            - "1000000"
+            - --max-hours=2
+            - --state-dir=/data
+          env:
+            - name: FACTORDB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: factordb-token
+                  key: token
+          resources:
+            # One core for the single-threaded ecpp. Memory: ecpp allocates
+            # a 1 GiB PARI stack up front.
+            requests:
+              cpu: "1"
+              memory: 1536Mi
+            limits:
+              cpu: "1"
+              memory: 3Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: state
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: factordb-state
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

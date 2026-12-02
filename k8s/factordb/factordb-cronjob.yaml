@@ -57,7 +57,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: factordb
-              image: ghcr.io/nickvigilante/factordb:ba412c6
+              image: ghcr.io/nickvigilante/factordb:fc7538a
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
