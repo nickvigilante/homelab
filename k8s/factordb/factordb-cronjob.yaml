@@ -1,0 +1,116 @@
+# factordb worker: downloads unfactored composites from factordb.com, factors
+# them, and reports the factors. Source and image:
+# github.com/nickvigilante/factordb (ghcr.io/nickvigilante/factordb:<sha7>).
+#
+# A CronJob rather than a Deployment, because `factordb forever` exits on its
+# own: with status 1 when a factordb budget reaches --max-quota (budgets reset
+# every 30 minutes), and with 0 when a --digits range has nothing left. A
+# Deployment would restart it at once and repeat that at every quota window.
+# Here the schedule sets the retry pace, and concurrencyPolicy: Forbid keeps
+# it to one run at a time, so no two pods share the SQLite database or the
+# API budget.
+#
+# Exit status, as mapped by the wrapper below:
+#   0    finished, or the 6 h run cap was reached        -> Job succeeds
+#   1    quota reached, lockout still active, or another
+#        error (factordb gives them all status 1)        -> Job succeeds;
+#        the next tick retries, and the reason is in the logs
+#   2    HTTP 429: factordb wrote a one-hour lockout to /data, and later runs
+#        stop before sending any request until it expires -> Job fails, so
+#        KubeJobFailed fires
+# Never add --force: it skips that lockout.
+#
+# Manual run:
+#   kubectl -n factordb create job --from=cronjob/factordb factordb-manual-$(date +%s)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: factordb
+  namespace: factordb
+spec:
+  # Every 10 minutes, so a run stopped by the quota resumes soon after the
+  # 30-minute window resets. A tick that finds the quota still used costs two
+  # requests (whoami and quota_status) and exits.
+  schedule: "*/10 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  # Held until the first real run is approved; see README.md.
+  suspend: true
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app: factordb
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/hostname: gandalf
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: factordb
+              image: ghcr.io/nickvigilante/factordb:REPLACE_WITH_SHA7
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  # timeout ends a run after 6 h, ahead of KubeJobNotCompleted's 12 h,
+                  # and passes SIGTERM on to factordb.
+                  timeout 6h factordb "$@" &
+                  pid=$!
+                  trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
+                  while kill -0 "$pid" 2>/dev/null; do wait "$pid"; rc=$?; done
+                  case "$rc" in
+                    1 | 124) exit 0 ;;
+                    *) exit "$rc" ;;
+                  esac
+                - factordb
+              args:
+                - forever
+                - --digits=20-59
+                - --timeout=60
+                - --threads=4
+                - --state-dir=/data
+              env:
+                - name: FACTORDB_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: factordb-token
+                      key: token
+              resources:
+                # One core per --threads, plus headroom for the API thread and
+                # the GMP-ECM child processes starting and stopping.
+                requests:
+                  cpu: "4"
+                  memory: 256Mi
+                limits:
+                  cpu: "5"
+                  memory: 1Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: state
+                  mountPath: /data
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: state
+              persistentVolumeClaim:
+                claimName: factordb-state
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

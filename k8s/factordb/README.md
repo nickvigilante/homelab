@@ -1,0 +1,65 @@
+# factordb
+
+A worker that downloads unfactored composites from [factordb.com](https://factordb.com), factors them, and reports the factors.
+Source, Dockerfile and image build live in [nickvigilante/factordb](https://github.com/nickvigilante/factordb); the image is `ghcr.io/nickvigilante/factordb:<sha7>`, built from `main` only.
+
+## Layout
+
+- `namespace.yaml` is the `factordb` namespace.
+- `pv-pvc.yaml` is a 1 Gi `local-path` PVC for `/data`, which holds `factordb.sqlite` (WAL mode), `lockout.json` and `primality.jsonl`.
+- `external-secret.yaml` syncs the API token from BWS into Secret `factordb-token`.
+- `netpol-default-deny.yaml` refuses all ingress, since the worker serves nothing.
+- `factordb-cronjob.yaml` runs `factordb forever` every 10 minutes, one run at a time, pinned to gandalf.
+
+Reconciled by the `factordb` Flux Kustomization (`clusters/gandalf/factordb.yaml`).
+
+## Why a CronJob
+
+`factordb forever` stops by itself: status 1 when a factordb budget reaches `--max-quota` (budgets reset every 30 minutes), and status 0 when a `--digits` range is used up.
+A Deployment would restart it straight away and again at every quota window, firing `KubePodCrashLooping`.
+The CronJob's schedule sets the retry pace instead, and `concurrencyPolicy: Forbid` keeps it to one pod, so nothing shares the SQLite database or doubles the API traffic.
+
+factordb gives a quota stop and a real error the same status 1, so the wrapper in the CronJob treats status 1 as success and leaves the reason in the logs.
+Status 2 means HTTP 429: the worker has written a one-hour lockout to `/data`, later runs stop before sending any request until it expires, and the Job fails so that `KubeJobFailed` fires.
+Never add `--force`, which skips that lockout.
+Each run is capped at 6 hours with `timeout`, ahead of `KubeJobNotCompleted` at 12 hours.
+
+## Storage
+
+SQLite WAL needs real file locking, so the state must stay on local disk, never NFS or SMB.
+`local-path` creates its directories mode 0777, so the image's uid 10001 can write without a root init container.
+The volume is not backed up: the database keeps numbers for 24 hours and stays under 256 MB, and factordb.com holds the results that matter.
+
+## One-time setup
+
+1. Put the factordb API token in vault item `Homelab Factordb`, field `token`.
+
+2. Push it to BWS:
+
+   ```bash
+   ./scripts/bws-bootstrap-secrets.sh <<'EOF'
+   factordb-token|Homelab Factordb|token|
+   EOF
+   ```
+
+3. Put the BWS secret's UUID in `external-secret.yaml`.
+
+4. Make the `factordb` package public in its GHCR package settings, as for `syncstorage-rs`.
+
+## Day-to-day
+
+Start a run now instead of waiting for the next tick:
+
+```bash
+kubectl -n factordb create job --from=cronjob/factordb factordb-manual-$(date +%s)
+```
+
+Follow a run, one line per number:
+
+```bash
+kubectl -n factordb logs -f job/<job-name>
+```
+
+Pause the worker by setting `suspend: true` in `factordb-cronjob.yaml`.
+To move to a newer build, change the image tag to the new `main` commit's short SHA.
+Once the 20–59 digit clearing run reports `no composites of 20-59 digits left to work on`, change `--digits` to `70` for the normal workload.
