@@ -9,7 +9,8 @@ Source, Dockerfile and image build live in [nickvigilante/factordb](https://gith
 - `pv-pvc.yaml` is a 1 Gi `local-path` PVC for `/data`, which holds `factordb.sqlite` (WAL mode), `lockout.json` and `primality.jsonl`.
 - `external-secret.yaml` syncs the API token from BWS into Secret `factordb-token`.
 - `netpol-default-deny.yaml` refuses all ingress, since the worker serves nothing.
-- `factordb-cronjob.yaml` runs `factordb forever` every 10 minutes, one run at a time, pinned to gandalf.
+- `factordb-cronjob.yaml` runs `factordb forever` on 70-digit composites every 10 minutes, one run at a time, pinned to gandalf.
+- `factordb-small-cronjob.yaml` runs the same loop on 20–59 digit composites as CronJob `factordb-small`, at :05, :15 and so on; its comment explains why it is separate and what the two share.
 - `deployment.yaml` runs `factordb certify` as Deployment `factordb-certify`, which proves PRPs with CM's `ecpp` and uploads the certificates; see the comment at its top for why it is a Deployment.
   `ecpp` is single-threaded, so it is scaled with `replicas`: three, one core and up to 3 GiB each.
 - `deployment-pi.yaml` runs the same `certify` job as Deployment `factordb-certify-pi` on the arm64 Raspberry Pis, five replicas (three on frodo, two on samwise), with an `emptyDir` for `--state-dir`.
@@ -52,16 +53,14 @@ The volume is not backed up: the database keeps numbers for 24 hours and stays u
 
 ## Day-to-day
 
-Start a run now instead of waiting for the next tick:
+Don't start a factoring run by hand with `kubectl create job --from=cronjob/…`.
+The CronJob doesn't count a Job made that way as active, so `concurrencyPolicy: Forbid` ignores it and the next tick starts a second run beside it.
+Wait for the next tick instead; it is never more than 10 minutes away.
+
+Follow the factoring runs, one line per number (`app=factordb` for 70 digits, `app=factordb-small` for 20–59):
 
 ```bash
-kubectl -n factordb create job --from=cronjob/factordb factordb-manual-$(date +%s)
-```
-
-Follow a run, one line per number:
-
-```bash
-kubectl -n factordb logs -f job/<job-name>
+kubectl -n factordb logs -f --prefix -l app=factordb
 ```
 
 Follow the certifiers, one line per number (`certified id … and uploaded`; also watch for `could not certify` and `now P; not uploaded`).
@@ -71,8 +70,9 @@ Follow the certifiers, one line per number (`certified id … and uploaded`; als
 kubectl -n factordb logs -f --prefix -l app=factordb-certify
 ```
 
-Pause the factoring worker by setting `suspend: true` in `factordb-cronjob.yaml`, and the certifier with `replicas: 0`.
-To replace a running factoring Job, suspend the CronJob first: deleting the Job right on a tick lets the CronJob start a new pod while the old one is still stopping.
-To move to a newer build, change all three image tags to the new `main` commit's short SHA.
-The factoring worker runs the normal 70-digit workload with 8 threads and a 150 s timeout; the comments in `factordb-cronjob.yaml` give the benchmark behind those numbers.
-A 20–59 digit clearing run (`--digits=20-59 --timeout=60 --threads=2`, 250m CPU) is API-bound, never runs out of numbers because new small composites keep arriving, and was retired on 2026-12-02.
+Pause a factoring worker by setting `suspend: true` in its CronJob file, and a certifier with `replicas: 0`.
+To replace a running factoring Job, suspend its CronJob, delete the Job, then unsuspend and let the next tick start the new one.
+Unsuspending starts a tick missed in the last 5 minutes (`startingDeadlineSeconds`) straight away, so don't also start one by hand.
+To move to a newer build, change all four image tags to the new `main` commit's short SHA.
+The 70-digit worker runs with 8 threads and a 150 s timeout; the comments in `factordb-cronjob.yaml` give the benchmark behind those numbers.
+The 20–59 digit worker is API-bound and never runs out of numbers, because new small composites keep arriving.
