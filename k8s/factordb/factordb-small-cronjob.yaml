@@ -14,14 +14,8 @@
 # Small numbers factor in milliseconds, so the API is the limit and 2 threads
 # are plenty. factordb credits nothing for them; this clears the queue.
 #
-# Exit status, as mapped by the wrapper below (as in factordb-cronjob.yaml):
-#   0    finished, or the 6 h run cap was reached        -> Job succeeds
-#   1    quota reached, lockout still active, or another
-#        error (factordb gives them all status 1)        -> Job succeeds;
-#        the next tick retries, and the reason is in the logs
-#   2    HTTP 429: factordb wrote a one-hour lockout to /data, and later runs
-#        stop before sending any request until it expires -> Job fails, so
-#        KubeJobFailed fires
+# Exit status: as in factordb-cronjob.yaml, and mapped the same way by the
+# wrapper below (0, 3, 4 and 124 succeed; 1 and 2 fail the Job).
 # Never add --force: it skips that lockout.
 #
 apiVersion: batch/v1
@@ -58,7 +52,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: factordb
-              image: ghcr.io/nickvigilante/factordb:ad20879
+              image: ghcr.io/nickvigilante/factordb:3e3e61e
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
@@ -71,7 +65,7 @@ spec:
                   trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
                   while kill -0 "$pid" 2>/dev/null; do wait "$pid"; rc=$?; done
                   case "$rc" in
-                    1 | 124) exit 0 ;;
+                    3 | 4 | 124) exit 0 ;;
                     *) exit "$rc" ;;
                   esac
                 - factordb

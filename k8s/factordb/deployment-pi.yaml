@@ -3,7 +3,12 @@
 # from the arm64 half of the multi-arch image.
 #
 # Since ad20879 a run fetches at most 500 candidates and takes a fresh list
-# every 5 numbers, so `certify 1000000` is safe as a long-lived pod.
+# every 5 numbers, so `certify 1000000` is safe as a long-lived pod. Exit
+# statuses and quota waits are as in deployment.yaml.
+#
+# A Pi 5 finished ecpp's first phase on a 1,500-digit PRP in 28-30 min, so a
+# proof takes about 45 min; a Pi 4 takes over an hour. --max-hours=2 leaves
+# room for both.
 #
 # One replica per core, keeping one core per node free, on Pis with 4 GB of
 # RAM or more. The requests below place the five replicas:
@@ -49,7 +54,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: certify
-          image: ghcr.io/nickvigilante/factordb:ad20879
+          image: ghcr.io/nickvigilante/factordb:3e3e61e
           imagePullPolicy: IfNotPresent
           args:
             - certify

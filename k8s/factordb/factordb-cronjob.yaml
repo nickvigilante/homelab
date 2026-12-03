@@ -3,21 +3,26 @@
 # github.com/nickvigilante/factordb (ghcr.io/nickvigilante/factordb:<sha7>).
 #
 # A CronJob rather than a Deployment, because `factordb forever` exits on its
-# own: with status 1 when a factordb budget reaches --max-quota (budgets reset
+# own: with status 3 when a factordb budget reaches --max-quota (budgets reset
 # every 30 minutes), and with 0 when a --digits range has nothing left. A
 # Deployment would restart it at once and repeat that at every quota window.
 # Here the schedule sets the retry pace, and concurrencyPolicy: Forbid keeps
 # it to one run at a time, so no two pods share the SQLite database or the
 # API budget.
 #
-# Exit status, as mapped by the wrapper below:
-#   0    finished, or the 6 h run cap was reached        -> Job succeeds
-#   1    quota reached, lockout still active, or another
-#        error (factordb gives them all status 1)        -> Job succeeds;
-#        the next tick retries, and the reason is in the logs
+# Exit status (factordb --help lists them), as mapped by the wrapper below:
+#   0    finished                                        -> Job succeeds
+#   124  the 6 h run cap was reached                     -> Job succeeds
+#   3    a budget reached --max-quota                    -> Job succeeds;
+#        the next tick resumes after the reset
+#   4    an earlier 429's lockout is still active, so the run sent nothing
+#                                                        -> Job succeeds
 #   2    HTTP 429: factordb wrote a one-hour lockout to /data, and later runs
-#        stop before sending any request until it expires -> Job fails, so
+#        exit 4 before sending any request until it expires -> Job fails, so
 #        KubeJobFailed fires
+#   1    a real error                                    -> Job fails
+# Since fc0b10e, forever retries timeouts, dropped connections and 5xx
+# responses itself (1, 2, 4, 8, then 15 min apart), so a 1 is not transient.
 # Never add --force: it skips that lockout.
 #
 # Don't start a run by hand with `kubectl create job --from=cronjob/factordb`:
@@ -58,7 +63,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: factordb
-              image: ghcr.io/nickvigilante/factordb:ad20879
+              image: ghcr.io/nickvigilante/factordb:3e3e61e
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
@@ -71,7 +76,7 @@ spec:
                   trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
                   while kill -0 "$pid" 2>/dev/null; do wait "$pid"; rc=$?; done
                   case "$rc" in
-                    1 | 124) exit 0 ;;
+                    3 | 4 | 124) exit 0 ;;
                     *) exit "$rc" ;;
                   esac
                 - factordb

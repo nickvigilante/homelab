@@ -20,12 +20,13 @@ Reconciled by the `factordb` Flux Kustomization (`clusters/gandalf/factordb.yaml
 
 ## Why a CronJob
 
-`factordb forever` stops by itself: status 1 when a factordb budget reaches `--max-quota` (budgets reset every 30 minutes), and status 0 when a `--digits` range is used up.
+`factordb forever` stops by itself: status 3 when a factordb budget reaches `--max-quota` (budgets reset every 30 minutes), and status 0 when a `--digits` range is used up.
 A Deployment would restart it straight away and again at every quota window, firing `KubePodCrashLooping`.
 The CronJob's schedule sets the retry pace instead, and `concurrencyPolicy: Forbid` keeps it to one pod, so nothing shares the SQLite database or doubles the API traffic.
 
-factordb gives a quota stop and a real error the same status 1, so the wrapper in the CronJob treats status 1 as success and leaves the reason in the logs.
-Status 2 means HTTP 429: the worker has written a one-hour lockout to `/data`, later runs stop before sending any request until it expires, and the Job fails so that `KubeJobFailed` fires.
+The wrapper in both CronJobs treats the deliberate stops as success: status 3 (a quota stop), status 4 (an earlier 429's lockout is still active, so nothing was sent) and status 124 (the run cap).
+Status 1 is a real error and fails the Job; `forever` retries timeouts, dropped connections and server errors itself, so a 1 is not transient.
+Status 2 means HTTP 429: the worker has written a one-hour lockout to `/data`, later runs exit 4 before sending any request until it expires, and the Job fails so that `KubeJobFailed` fires.
 Never add `--force`, which skips that lockout.
 Each run is capped at 6 hours with `timeout`, ahead of `KubeJobNotCompleted` at 12 hours.
 
