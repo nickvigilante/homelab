@@ -11,7 +11,8 @@ Source, Dockerfile and image build live in [nickvigilante/factordb](https://gith
 - `netpol-default-deny.yaml` refuses all ingress, since the worker serves nothing.
 - `factordb-cronjob.yaml` runs `factordb forever` on 70-digit composites every 10 minutes, one run at a time, pinned to gandalf.
 - `factordb-small-cronjob.yaml` runs the same loop on 21–59 digit composites as CronJob `factordb-small`, at :05, :15 and so on; its comment explains why it is separate and what the CronJobs share.
-- `factordb-twenty-cronjob.yaml` runs it on 20-digit composites alone as CronJob `factordb-twenty`, at :02, :12 and so on. New 20-digit composites arrive about as fast as they are cleared, so a run that included 20 never reached 21; this one stops at 40% of each quota window (`--max-quota=0.4`) to leave the 21–59 run the rest.
+- `factordb-twenty-cronjob.yaml` runs it on 20-digit composites alone as CronJob `factordb-twenty`, at :02, :12 and so on.
+  New 20-digit composites arrive about as fast as they are cleared, so a run that included 20 never reached 21; this one stops at 40% of each quota window (`--max-quota=0.4`) to leave the 21–59 run the rest.
 - `deployment.yaml` runs `factordb certify` as Deployment `factordb-certify`, which proves PRPs with CM's `ecpp` and uploads the certificates; see the comment at its top for why it is a Deployment.
   `ecpp` is single-threaded, so it is scaled with `replicas`: three, one core and up to 3 GiB each.
 - `deployment-pi.yaml` runs the same `certify` job as Deployment `factordb-certify-pi` on the arm64 Raspberry Pis, five replicas (three on frodo, two on samwise), with an `emptyDir` for `--state-dir`.
