@@ -20,8 +20,9 @@
 #        KubeJobFailed fires
 # Never add --force: it skips that lockout.
 #
-# Manual run:
-#   kubectl -n factordb create job --from=cronjob/factordb factordb-manual-$(date +%s)
+# Don't start a run by hand with `kubectl create job --from=cronjob/factordb`:
+# the CronJob doesn't count that Job as active, so Forbid ignores it and the
+# next tick starts a second run beside it.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -92,12 +93,18 @@ spec:
                       name: factordb-token
                       key: token
               resources:
-                # 70-digit factoring is CPU-bound. The request reserves the four
-                # physical cores; the limit lets the 8 threads use the
-                # hyperthreads when the certifier and other pods leave them idle.
-                # The 8-thread benchmark ran within the 1 GiB limit.
+                # 70-digit factoring is CPU-bound, but gandalf's cores are shared
+                # with three certify replicas (1 CPU each) and factordb-small.
+                # The request guarantees 2 cores, small enough that all of them
+                # fit gandalf's 8 (about 7.55 requested); the limit lets the 8
+                # threads use whatever the others leave idle, which the CPU
+                # scheduler shares out in proportion to the requests. A request
+                # of 4 left two certify replicas Pending, and they would then
+                # have taken the cores whenever a 70-digit run ended, leaving
+                # the next one unschedulable. The 8-thread benchmark ran within
+                # the 1 GiB limit.
                 requests:
-                  cpu: "4"
+                  cpu: "2"
                   memory: 256Mi
                 limits:
                   cpu: "8"
