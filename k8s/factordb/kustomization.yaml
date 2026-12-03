@@ -8,3 +8,4 @@ resources:
   - netpol-default-deny.yaml
   - factordb-cronjob.yaml
   - deployment.yaml
+  - deployment-pi.yaml
