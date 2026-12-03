@@ -72,5 +72,6 @@ kubectl -n factordb logs -f deploy/factordb-certify
 
 Pause the factoring worker by setting `suspend: true` in `factordb-cronjob.yaml`, and the certifier with `replicas: 0`.
 To replace a running factoring Job, suspend the CronJob first: deleting the Job right on a tick lets the CronJob start a new pod while the old one is still stopping.
-To move to a newer build, change both image tags to the new `main` commit's short SHA.
-Once the 20–59 digit clearing run reports `no composites of 20-59 digits left to work on`, change `--digits` to `70` for the normal workload.
+To move to a newer build, change all three image tags to the new `main` commit's short SHA.
+The factoring worker runs the normal 70-digit workload with 8 threads and a 150 s timeout; the comments in `factordb-cronjob.yaml` give the benchmark behind those numbers.
+A 20–59 digit clearing run (`--digits=20-59 --timeout=60 --threads=2`, 250m CPU) is API-bound, never runs out of numbers because new small composites keep arriving, and was retired on 2026-12-02.

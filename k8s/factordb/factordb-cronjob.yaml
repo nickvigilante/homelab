@@ -57,7 +57,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: factordb
-              image: ghcr.io/nickvigilante/factordb:fc7538a
+              image: ghcr.io/nickvigilante/factordb:ad20879
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
@@ -76,13 +76,14 @@ spec:
                 - factordb
               args:
                 - forever
-                - --digits=20-59
-                - --timeout=60
-                # Below 60 digits each number takes well under a second, so the
-                # API's request spacing (about 100-120 numbers/min) is the limit
-                # and more threads would only hold cores. Revisit for --digits=70,
-                # with --timeout=150 there.
-                - --threads=2
+                - --digits=70
+                # Hybrid at 70 digits on gandalf (ba412c6 benchmark, 30-number
+                # sets): the slowest number took 80 s at 8 threads, so 150 s
+                # leaves room without giving up on solvable numbers.
+                - --timeout=150
+                # 8 threads ran about 21 numbers/min against 16 at 4; the gain
+                # from hyperthreading is real but uneven, and 6 was no steadier.
+                - --threads=8
                 - --state-dir=/data
               env:
                 - name: FACTORDB_TOKEN
@@ -91,15 +92,16 @@ spec:
                       name: factordb-token
                       key: token
               resources:
-                # Sized for the API-bound 20-59 run, which used about 10m CPU at
-                # 20 digits. The limit lets both threads run flat out at the top
-                # of the range. Raise both to match --threads for --digits=70.
+                # 70-digit factoring is CPU-bound. The request reserves the four
+                # physical cores; the limit lets the 8 threads use the
+                # hyperthreads when the certifier and other pods leave them idle.
+                # The 8-thread benchmark ran within the 1 GiB limit.
                 requests:
-                  cpu: 250m
-                  memory: 128Mi
+                  cpu: "4"
+                  memory: 256Mi
                 limits:
-                  cpu: "2"
-                  memory: 512Mi
+                  cpu: "8"
+                  memory: 1Gi
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true

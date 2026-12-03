@@ -1,25 +1,24 @@
 # factordb certify: proves factordb PRPs of 1500+ digits with CM's `ecpp`
 # (built into the same image) and uploads the primality certificates,
-# credited to the factordb token. About 5 minutes per number at 1,500 digits.
+# credited to the factordb token. About 8 minutes per number at 1,500 digits.
 #
-# A Deployment, unlike the factoring CronJob, because a run lasts hours:
-# `certify 100` certifies up to 100 numbers (about 8 hours), and --max-hours
-# caps each number, not the run. It exits with status 0 after those 100 or if
-# factordb has no uncertified PRPs left, with status 1 if the quota check
-# before an upload fails (that certificate is lost: the next start picks new
-# numbers at random), and with 2 on HTTP 429. The pod restarts after each.
+# A Deployment, unlike the factoring CronJob, because a run hardly ever ends:
+# `certify 1000000` is only an upper bound, and --max-hours caps each number,
+# not the run. It exits with status 0 if factordb has no uncertified PRPs
+# left, with status 1 if the quota check before an upload fails (that
+# certificate is lost), and with 2 on HTTP 429. The pod restarts after each.
+# A 429 restart stops at the lockout check before sending any request, so the
+# crash-loop backoff costs nothing but a KubePodCrashLooping alert, which a
+# 429 deserves. Never add --force.
 #
-# Keep the count small. certify fetches 10x the count as candidates in one
-# primo_batch request (at most 32,000), and the client gives up after 60 s.
-# `certify 1000000` asked for 32,000 numbers, about 30 MB: every attempt timed
-# out and still spent about 30 MB and 74 s of the 800 s processing-time quota,
-# and each restart repeated it. 100 fetches 1,000 numbers, about 1 MB. A 429 restart stops at the lockout
-# check before sending any request, so the crash-loop backoff costs nothing
-# but a KubePodCrashLooping alert, which a 429 deserves. Never add --force.
+# Since ad20879 a run fetches at most 500 candidates and takes a fresh list
+# every 5 numbers. Before that, certify fetched 10x its count in one request:
+# `certify 1000000` asked for 32,000 numbers (about 30 MB), timed out after
+# 60 s every time, and still spent quota on each attempt. Don't run an image
+# older than ad20879 with a large count.
 #
 # ecpp is single-threaded: for more throughput raise `replicas`, not threads.
-# Replicas pick at random from 10x as many candidates as they need, so they
-# rarely duplicate work. They share /data with the CronJob, so a 429 seen by
+# Replicas pick at random from each fresh list, so they rarely duplicate work. They share /data with the CronJob, so a 429 seen by
 # either blocks both, which is right because they share gandalf's address.
 # `certify` never opens factordb.sqlite; it writes scratch files under
 # /data/certify/<id> and keeps them only when ecpp fails.
@@ -53,11 +52,11 @@ spec:
           type: RuntimeDefault
       containers:
         - name: certify
-          image: ghcr.io/nickvigilante/factordb:fc7538a
+          image: ghcr.io/nickvigilante/factordb:ad20879
           imagePullPolicy: IfNotPresent
           args:
             - certify
-            - "100"
+            - "1000000"
             - --max-hours=2
             - --state-dir=/data
           env:
