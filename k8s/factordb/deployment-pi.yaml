@@ -1,0 +1,90 @@
+# factordb certify on the Raspberry Pis: the same job as deployment.yaml
+# (proving 1500+ digit PRPs with CM's ecpp and uploading the certificates),
+# from the arm64 half of the multi-arch image.
+#
+# Since ad20879 a run fetches at most 500 candidates and takes a fresh list
+# every 5 numbers, so `certify 1000000` is safe as a long-lived pod.
+#
+# One replica per core, keeping one core per node free, on Pis with 4 GB of
+# RAM or more. The requests below place the five replicas:
+#   frodo    Pi 5, 8 GB: 3 replicas. The CPU request caps it at 3, since 4
+#            cores less the DaemonSets' requests leaves room for 3 x 1 CPU.
+#   samwise  Pi 4, 4 GB: 2 replicas. The memory request caps it at 2: its
+#            3.6 GiB allocatable can't hold 3 x 1280Mi, and ecpp's 1 GiB stack
+#            per replica on top of the 1 GiB the node already uses would not
+#            fit 3 either.
+#
+# --state-dir is an emptyDir, as certify never opens factordb.sqlite and the
+# PVC is local to gandalf. That means a 429 lockout written by one pod is not
+# seen by the others or by gandalf's workers: each pod stops at its own first
+# 429 (the emptyDir survives container restarts, so its restart honours its
+# lockout), and the others may each draw one more 429. Never add --force.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: factordb-certify-pi
+  namespace: factordb
+  labels:
+    app: factordb-certify-pi
+spec:
+  replicas: 5
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: factordb-certify-pi
+  template:
+    metadata:
+      labels:
+        app: factordb-certify-pi
+    spec:
+      nodeSelector:
+        kubernetes.io/arch: arm64
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: certify
+          image: ghcr.io/nickvigilante/factordb:ad20879
+          imagePullPolicy: IfNotPresent
+          args:
+            - certify
+            - "1000000"
+            - --max-hours=2
+            - --state-dir=/data
+          env:
+            - name: FACTORDB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: factordb-token
+                  key: token
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1280Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: state
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # Scratch files under /data/certify/<id>; kept only when ecpp fails.
+        - name: state
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

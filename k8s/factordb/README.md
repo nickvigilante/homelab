@@ -12,6 +12,8 @@ Source, Dockerfile and image build live in [nickvigilante/factordb](https://gith
 - `factordb-cronjob.yaml` runs `factordb forever` every 10 minutes, one run at a time, pinned to gandalf.
 - `deployment.yaml` runs `factordb certify` as Deployment `factordb-certify`, which proves PRPs with CM's `ecpp` and uploads the certificates; see the comment at its top for why it is a Deployment.
   `ecpp` is single-threaded, so scale it with `replicas`, one core and up to 3 GiB each.
+- `deployment-pi.yaml` runs the same `certify` job as Deployment `factordb-certify-pi` on the arm64 Raspberry Pis, five replicas (three on frodo, two on samwise), with an `emptyDir` for `--state-dir`.
+  Its comment explains how the resource requests place the replicas and why a 429 lockout there is per pod.
 
 Reconciled by the `factordb` Flux Kustomization (`clusters/gandalf/factordb.yaml`).
 
