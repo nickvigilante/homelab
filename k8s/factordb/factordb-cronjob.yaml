@@ -42,7 +42,9 @@ spec:
   startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
-  suspend: false
+  # Paused 2026-12-03: the 20-59 digit worker (factordb-small) has priority,
+  # and this waits until that queue is cleared. Set back to false to resume.
+  suspend: true
   jobTemplate:
     spec:
       backoffLimit: 0
