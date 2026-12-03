@@ -12,12 +12,22 @@
 # chunks with ids (list_by_type) instead of looking each number up, so this
 # one sends about 1.05 requests per number, about 75 numbers/min at 20
 # digits (2.3 and 38 before). It also checks quota_status every 15 s, which
-# is exempt from the quota. --report-batch N would send N reports per
-# request (152/min with 5 in testing), but factordb doesn't say whether
-# batch calls count against its rate limit, so it is left at 1.
+# is exempt from the quota.
 #
-# Small numbers factor in milliseconds, so the API is the limit and 2 threads
-# are plenty. factordb credits nothing for them; this clears the queue.
+# Clearing this range is the priority while the 70-digit CronJob is
+# suspended, so it runs faster:
+# - --report-batch=5 sends 5 reports per request as one JSON-RPC batch:
+#   0.33 requests per number and 152 numbers/min in testing, where the
+#   800 s processing-time budget (130-190 ms per report) becomes the limit,
+#   so expect quota stops (exit 3) and resumes at the next tick. factordb
+#   doesn't say whether batch calls count against its rate limit; a test of
+#   40 drew no 429, and a 429 locks out this address for an hour, which the
+#   lockout handling covers. Set it back to 1 if 429s appear.
+# - --threads=6: numbers to 30 digits factor in milliseconds, but at 58-59
+#   digits (about 21,000 of them) the sieve takes seconds each, and 2
+#   threads would limit the rate there before the API does. With the
+#   70-digit worker paused, gandalf has the cores next to the 3 certifiers.
+# factordb credits nothing for these numbers; this clears the queue.
 #
 # Exit status: as in factordb-cronjob.yaml, and mapped the same way by the
 # wrapper below (0, 3, 4 and 124 succeed; 1 and 2 fail the Job).
@@ -78,7 +88,8 @@ spec:
                 - forever
                 - --digits=20-59
                 - --timeout=60
-                - --threads=2
+                - --threads=6
+                - --report-batch=5
                 - --state-dir=/data
               env:
                 - name: FACTORDB_TOKEN
@@ -87,14 +98,16 @@ spec:
                       name: factordb-token
                       key: token
               resources:
-                # The earlier 20-59 run used about 10m CPU at 20 digits; the
-                # limit lets both threads run flat out near 59 digits.
+                # The 20-59 run uses about 10m CPU at 20 digits; the limit
+                # lets all 6 threads run flat out near 59 digits. The request
+                # leaves the certifiers' cores alone under contention. Memory
+                # as for the 70-digit worker, whose 8 threads fit in 1 GiB.
                 requests:
-                  cpu: 250m
-                  memory: 128Mi
+                  cpu: "1"
+                  memory: 256Mi
                 limits:
-                  cpu: "2"
-                  memory: 512Mi
+                  cpu: "6"
+                  memory: 1Gi
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
