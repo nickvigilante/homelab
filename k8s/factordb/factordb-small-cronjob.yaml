@@ -1,13 +1,15 @@
 # factordb small-composite worker: the same `forever` loop as
-# factordb-cronjob.yaml, on 21-59 digit composites (status C, no known
+# factordb-cronjob.yaml, on 29-59 digit composites (status C, no known
 # factors) instead of 70. A separate CronJob because forever works upward
 # from the smallest size and only moves on when a size runs out.
 #
-# 20 digits has its own CronJob (factordb-twenty-cronjob.yaml): new 20-digit
-# composites arrive about as fast as a worker clears them (over 2,000 in 10
-# minutes on 2026-12-03 against a pool counted at about 600), so a run that
-# included 20 never moved on to 21. This run works 21 upward until 59 is
-# done; then each tick finds nothing left and exits 0 within seconds.
+# 20-28 digits have their own CronJob (factordb-twenty-cronjob.yaml): new
+# composites at those sizes arrive about as fast as a worker clears them. On
+# 2026-12-03 a run starting at 21 cleared 60,512 21-digit numbers in 7 hours
+# while factordb still listed 1,655, and never got far past 21. The backlog
+# is at 29 and up: 410,836 numbers that morning, 8,000-28,000 per size. This
+# run works 29 upward until 59 is done; then each tick finds nothing left and
+# exits 0 within seconds.
 #
 # The CronJobs share /data. The results database is built for several
 # workers (claims are per number, and cleanup only releases claims older than
@@ -20,7 +22,7 @@
 # is exempt from the quota.
 #
 # Clearing this range is the priority while the 70-digit CronJob is
-# suspended, so it runs faster, and the 20-digit run stops at 40% of a quota
+# suspended, so it runs faster, and the 20-28 digit run stops at 40% of a quota
 # window to leave it the rest (this one stops at the default 80%):
 # - --report-batch=5 sends 5 reports per request as one JSON-RPC batch:
 #   0.23 requests per number and 209 numbers/min at 20 digits on gandalf,
@@ -92,7 +94,7 @@ spec:
                 - factordb
               args:
                 - forever
-                - --digits=21-59
+                - --digits=29-59
                 - --timeout=60
                 - --threads=6
                 - --report-batch=5

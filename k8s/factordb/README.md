@@ -10,9 +10,9 @@ Source, Dockerfile and image build live in [nickvigilante/factordb](https://gith
 - `external-secret.yaml` syncs the API token from BWS into Secret `factordb-token`.
 - `netpol-default-deny.yaml` refuses all ingress, since the worker serves nothing.
 - `factordb-cronjob.yaml` runs `factordb forever` on 70-digit composites every 10 minutes, one run at a time, pinned to gandalf.
-- `factordb-small-cronjob.yaml` runs the same loop on 21–59 digit composites as CronJob `factordb-small`, at :05, :15 and so on; its comment explains why it is separate and what the CronJobs share.
-- `factordb-twenty-cronjob.yaml` runs it on 20-digit composites alone as CronJob `factordb-twenty`, at :02, :12 and so on.
-  New 20-digit composites arrive about as fast as they are cleared, so a run that included 20 never reached 21; this one stops at 40% of each quota window (`--max-quota=0.4`) to leave the 21–59 run the rest.
+- `factordb-small-cronjob.yaml` runs the same loop on 29–59 digit composites as CronJob `factordb-small`, at :05, :15 and so on; its comment explains why it is separate and what the CronJobs share.
+- `factordb-twenty-cronjob.yaml` runs it on 20–28 digit composites as CronJob `factordb-twenty`, at :02, :12 and so on.
+  New composites at those sizes arrive about as fast as they are cleared, so a run that started there never reached the backlog at 29 and up; this one stops at 40% of each quota window (`--max-quota=0.4`) to leave the 29–59 run the rest.
 - `deployment.yaml` runs `factordb certify` as Deployment `factordb-certify`, which proves PRPs with CM's `ecpp` and uploads the certificates; see the comment at its top for why it is a Deployment.
   `ecpp` is single-threaded, so it is scaled with `replicas`: three, one core and up to 3 GiB each.
 - `deployment-pi.yaml` runs the same `certify` job as Deployment `factordb-certify-pi` on the arm64 Raspberry Pis, five replicas (three on frodo, two on samwise), with an `emptyDir` for `--state-dir`.
@@ -60,7 +60,7 @@ Don't start a factoring run by hand with `kubectl create job --from=cronjob/…`
 The CronJob doesn't count a Job made that way as active, so `concurrencyPolicy: Forbid` ignores it and the next tick starts a second run beside it.
 Wait for the next tick instead; it is never more than 10 minutes away.
 
-Follow the factoring runs, one line per number (`app=factordb` for 70 digits, `app=factordb-small` for 21–59, `app=factordb-twenty` for 20):
+Follow the factoring runs, one line per number (`app=factordb` for 70 digits, `app=factordb-small` for 29–59, `app=factordb-twenty` for 20–28):
 
 ```bash
 kubectl -n factordb logs -f --prefix -l app=factordb
@@ -78,5 +78,5 @@ To replace a running factoring Job, suspend its CronJob, delete the Job, then un
 Unsuspending starts a tick missed in the last 5 minutes (`startingDeadlineSeconds`) straight away, so don't also start one by hand.
 To move to a newer build, change all four image tags to the new `main` commit's short SHA.
 The 70-digit worker runs with 8 threads and a 150 s timeout; the comments in `factordb-cronjob.yaml` give the benchmark behind those numbers.
-The 20- and 21–59 digit workers are bound by the API and factordb's per-account quota, which they share.
-The 20-digit worker never runs out of numbers, because new 20-digit composites keep arriving; the 21–59 worker works upward until 59 is done, and from then on each tick exits within seconds.
+The 20–28 and 29–59 digit workers are bound by the API and factordb's per-account quota, which they share.
+The 20–28 digit worker never runs out of numbers, because new composites at those sizes keep arriving; the 29–59 worker works upward until 59 is done, and from then on each tick exits within seconds.
