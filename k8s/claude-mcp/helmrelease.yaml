@@ -119,13 +119,10 @@ spec:
     extraArgs:
       - --transport=streamable-http
       - --allowed-hosts=grafana-mcp.claude-mcp.svc.cluster.local:8000,grafana-mcp.claude-mcp.svc:8000,10.43.0.200:8000,localhost:8000,127.0.0.1:8000
-    # The chart ships no probes. Host validation would reject an HTTP probe.
-    readinessProbe:
-      tcpSocket:
-        port: mcp-http
-    livenessProbe:
-      tcpSocket:
-        port: mcp-http
+    # Probes come from the chart (0.38.0+): readiness is a TCP check, liveness
+    # is GET /healthz with Host localhost:8000, which --allowed-hosts accepts.
+    # Don't set livenessProbe.tcpSocket here: Helm merges it with the chart's
+    # httpGet, and a probe with two handlers is rejected.
     resources:
       requests:
         cpu: 50m
