@@ -8,8 +8,13 @@
 # workers (claims are per number, and cleanup only releases claims older than
 # the stale timeout), and their digit ranges don't overlap. They also share
 # gandalf's address and lockout.json, so a 429 seen by either stops both.
-# Each keeps its own 0.5 s request spacing: together they send about 130
-# requests/min (about 87 from this one, 43 from the 70-digit one).
+# Each keeps its own 0.5 s request spacing. Since d090d07 a worker lists
+# chunks with ids (list_by_type) instead of looking each number up, so this
+# one sends about 1.05 requests per number, about 75 numbers/min at 20
+# digits (2.3 and 38 before). It also checks quota_status every 15 s, which
+# is exempt from the quota. --report-batch N would send N reports per
+# request (152/min with 5 in testing), but factordb doesn't say whether
+# batch calls count against its rate limit, so it is left at 1.
 #
 # Small numbers factor in milliseconds, so the API is the limit and 2 threads
 # are plenty. factordb credits nothing for them; this clears the queue.
@@ -52,7 +57,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: factordb
-              image: ghcr.io/nickvigilante/factordb:3e3e61e
+              image: ghcr.io/nickvigilante/factordb:d090d07
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
