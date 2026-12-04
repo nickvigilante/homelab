@@ -7,7 +7,5 @@ resources:
   - external-secret.yaml
   - netpol-default-deny.yaml
   - factordb-cronjob.yaml
-  - factordb-small-cronjob.yaml
-  - factordb-twenty-cronjob.yaml
   - deployment.yaml
   - deployment-pi.yaml

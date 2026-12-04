@@ -21,14 +21,14 @@
 # older than ad20879 with a large count.
 #
 # ecpp is single-threaded: for more throughput raise `replicas`, not threads.
-# Three replicas take three of gandalf's eight cores. A gandalf core proves a
+# One replica, one of gandalf's eight cores. A gandalf core proves a
 # 1,500-digit PRP in about 8 minutes, against about 45 on a Pi 5 and over an
-# hour on a Pi 4, so these three do most of the certifying. Their requests
-# fit because the 70-digit CronJob requests only 2 cores (it requested 4,
-# which left two replicas Pending); its 8 threads still use whatever is idle,
-# and the CPU shares that follow the requests keep each certifier its core.
-# Replicas pick at random from each fresh list, so they rarely duplicate
-# work. They share /data (ReadWriteOnce is fine: all are on gandalf) with the
+# hour on a Pi 4. Three replicas ran until 2026-12-04, when they and the
+# factoring CronJobs together wanted more than gandalf's cores (Pending pods,
+# KubeCPUOvercommit, NodeSystemSaturation); one leaves room for the single
+# factoring CronJob, whose 8 threads use whatever is idle. The five Pi
+# replicas (deployment-pi.yaml) keep certifying. Replicas pick at random
+# from each fresh list, so they rarely duplicate work. They share /data (ReadWriteOnce is fine: all are on gandalf) with the
 # CronJob, so a 429 seen by any of them blocks all, which is right because
 # they share gandalf's address.
 # `certify` never opens factordb.sqlite. Each attempt writes scratch files
@@ -43,7 +43,7 @@ metadata:
   labels:
     app: factordb-certify
 spec:
-  replicas: 3
+  replicas: 1
   strategy:
     type: Recreate
   selector:

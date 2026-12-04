@@ -9,12 +9,10 @@ Source, Dockerfile and image build live in [nickvigilante/factordb](https://gith
 - `pv-pvc.yaml` is a 1 Gi `local-path` PVC for `/data`, which holds `factordb.sqlite` (WAL mode), `lockout.json` and `primality.jsonl`.
 - `external-secret.yaml` syncs the API token from BWS into Secret `factordb-token`.
 - `netpol-default-deny.yaml` refuses all ingress, since the worker serves nothing.
-- `factordb-cronjob.yaml` runs `factordb forever` on 70-digit composites every 10 minutes, one run at a time, pinned to gandalf.
-- `factordb-small-cronjob.yaml` runs the same loop on 29–59 digit composites as CronJob `factordb-small`, at :05, :15 and so on; its comment explains why it is separate and what the CronJobs share.
-- `factordb-twenty-cronjob.yaml` runs it on 20–28 digit composites as CronJob `factordb-twenty`, at :02, :12 and so on.
-  New composites at those sizes arrive about as fast as they are cleared, so a run that started there never reached the backlog at 29 and up; this one stops at 40% of each quota window (`--max-quota=0.4`) to leave the 29–59 run the rest.
+- `factordb-cronjob.yaml` runs `factordb forever` every 10 minutes, one run at a time, pinned to gandalf.
+  Each run works 20–28 digits for up to 30 minutes, then 29–59 until none are left, then 70 digits for the rest of its 6 hours, so gandalf never runs more than one factoring pod; its comment gives each size's settings.
 - `deployment.yaml` runs `factordb certify` as Deployment `factordb-certify`, which proves PRPs with CM's `ecpp` and uploads the certificates; see the comment at its top for why it is a Deployment.
-  `ecpp` is single-threaded, so it is scaled with `replicas`: three, one core and up to 3 GiB each.
+  `ecpp` is single-threaded, so it is scaled with `replicas`: one, one core and up to 3 GiB.
 - `deployment-pi.yaml` runs the same `certify` job as Deployment `factordb-certify-pi` on the arm64 Raspberry Pis, five replicas (three on frodo, two on samwise), with an `emptyDir` for `--state-dir`.
   Its comment explains how the resource requests place the replicas and why a 429 lockout there is per pod.
 
@@ -26,7 +24,8 @@ Reconciled by the `factordb` Flux Kustomization (`clusters/gandalf/factordb.yaml
 A Deployment would restart it straight away and again at every quota window, firing `KubePodCrashLooping`.
 The CronJob's schedule sets the retry pace instead, and `concurrencyPolicy: Forbid` keeps it to one pod, so nothing shares the SQLite database or doubles the API traffic.
 
-The wrapper in both CronJobs treats the deliberate stops as success: status 3 (a quota stop), status 4 (an earlier 429's lockout is still active, so nothing was sent) and status 124 (the run cap).
+The CronJob's wrapper moves on to the next size after a deliberate stop: status 0 (the range is done), status 3 (a quota stop) and status 124 (the size's cap).
+Status 4 (an earlier 429's lockout is still active, so nothing was sent) ends the run as a success.
 Status 1 is a real error and fails the Job; `forever` retries timeouts, dropped connections and server errors itself, so a 1 is not transient.
 Status 2 means HTTP 429: the worker has written a one-hour lockout to `/data`, later runs exit 4 before sending any request until it expires, and the Job fails so that `KubeJobFailed` fires.
 Never add `--force`, which skips that lockout.
@@ -60,7 +59,7 @@ Don't start a factoring run by hand with `kubectl create job --from=cronjob/…`
 The CronJob doesn't count a Job made that way as active, so `concurrencyPolicy: Forbid` ignores it and the next tick starts a second run beside it.
 Wait for the next tick instead; it is never more than 10 minutes away.
 
-Follow the factoring runs, one line per number (`app=factordb` for 70 digits, `app=factordb-small` for 29–59, `app=factordb-twenty` for 20–28):
+Follow the factoring run, one line per number (a `moving on` line marks each size it reaches):
 
 ```bash
 kubectl -n factordb logs -f --prefix -l app=factordb
@@ -73,10 +72,11 @@ Follow the certifiers, one line per number (`certified id … and uploaded`; als
 kubectl -n factordb logs -f --prefix -l app=factordb-certify
 ```
 
-Pause a factoring worker by setting `suspend: true` in its CronJob file, and a certifier with `replicas: 0`.
-To replace a running factoring Job, suspend its CronJob, delete the Job, then unsuspend and let the next tick start the new one.
+Pause factoring by setting `suspend: true` in the CronJob file, and a certifier with `replicas: 0`.
+To replace a running factoring Job, suspend the CronJob, delete the Job, then unsuspend and let the next tick start the new one.
 Unsuspending starts a tick missed in the last 5 minutes (`startingDeadlineSeconds`) straight away, so don't also start one by hand.
-To move to a newer build, change all five image tags to the new `main` commit's short SHA.
-The 70-digit worker runs with 8 threads and a 150 s timeout; the comments in `factordb-cronjob.yaml` give the benchmark behind those numbers.
-The 20–28 and 29–59 digit workers are bound by the API and factordb's per-account quota, which they share.
-The 20–28 digit worker never runs out of numbers, because new composites at those sizes keep arriving; the 29–59 worker cleared its backlog on 2026-12-04, and since then each tick clears what arrived since the last one, in about 10 minutes.
+To move to a newer build, change all three image tags to the new `main` commit's short SHA.
+At 70 digits the run uses 8 threads and a 150 s timeout; the comments in `factordb-cronjob.yaml` give the benchmark behind those numbers.
+The 20–28 and 29–59 digit parts are bound by the API and factordb's per-account quota, which the certifiers share.
+20–28 digits never run out, because new composites at those sizes keep arriving, so that part ends at its 30-minute cap; 29–59 digits cleared their backlog on 2026-12-04, and since then that part takes about 10 minutes.
+Until 2026-12-04 each size range had its own CronJob, and with three certifiers on gandalf they overcommitted its CPU.
