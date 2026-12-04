@@ -8,8 +8,9 @@
 # 2026-12-03 a run starting at 21 cleared 60,512 21-digit numbers in 7 hours
 # while factordb still listed 1,655, and never got far past 21. The backlog
 # is at 29 and up: 410,836 numbers that morning, 8,000-28,000 per size. This
-# run works 29 upward until 59 is done; then each tick finds nothing left and
-# exits 0 within seconds.
+# run works 29 upward until 59 is done. The backlog was cleared on the
+# afternoon of 2026-12-04; since then each tick clears what arrived since the
+# last one, in about 10 minutes, and exits 0.
 #
 # The CronJobs share /data. The results database is built for several
 # workers (claims are per number, and cleanup only releases claims older than
@@ -21,30 +22,33 @@
 # digits (2.3 and 38 before). It also checks quota_status every 15 s, which
 # is exempt from the quota.
 #
-# Clearing this range is the priority while the 70-digit CronJob is
-# suspended, so this run aims to use 95% of every quota window, and the 20-28
-# digit run stops at 40% to leave it the rest:
+# Clearing this range comes first, so this run may use 95% of a quota window,
+# while the 70-digit run stops at the default 80% and the 20-28 digit run at
+# 40%. With the backlog gone it uses about 15%, but the settings keep it ahead
+# if a large batch of new composites arrives:
 # - --max-quota=0.95: quota_status reports the account's use across every
 #   worker, and this run checks it every 15 s. At about 1,200 reports/min and
 #   30 ms each, 15 s adds about 1% of the 800 s budget, so it stops near 96%.
 #   The certifiers stop at their default 80%, so after that point this run
 #   has the window to itself.
-# - --report-batch=15 sends 15 reports per request as one JSON-RPC batch.
-#   With 5, at about 80 requests/min, the run reached about 300 reports/min
-#   at 33 digits and never used more than 80% of a window: the request
-#   spacing was the limit, not the quota. factordb doesn't say whether batch
-#   calls count against its rate limit; a test of 40 drew no 429, and a 429
-#   locks out this address for an hour, which the lockout handling covers.
-#   Lower it if 429s appear.
+# - --report-batch=30 sends 30 reports per request as one JSON-RPC batch.
+#   The request spacing, not the quota, set the pace at smaller batches:
+#   with 5, about 300 reports/min at 33 digits; with 15, about 650-720/min at
+#   46-51 digits, still under 65% of a window. 30 ran on 2026-12-04 while the
+#   backlog was cleared. factordb doesn't say whether batch calls count
+#   against its rate limit; a test of 40 drew no 429, and a 429 locks out
+#   this address for an hour, which the lockout handling covers. Lower it
+#   if 429s appear.
 # - --wait-for-quota: at 95% the run sleeps until 30 s past the reset and
 #   carries on, rather than exiting 3 and leaving the next start to the
-#   schedule. The windows reset at :07 and :37, so a run started at the next
-#   tick lost 8 minutes of every window, and filling 95% takes about 16 of
-#   the 22 left. A run now ends only at the 6 h cap (124) or when 59 is done.
+#   schedule, which can be up to 10 minutes after the reset. The windows
+#   aren't aligned to the clock (they reset at :07 and :37 one day, :27 and
+#   :57 the next). A run ends at the 6 h cap (124) or when 59 is done.
 # - --threads=6: numbers to 30 digits factor in milliseconds, but at 58-59
 #   digits (about 21,000 of them) the sieve takes seconds each, and 2
-#   threads would limit the rate there before the API does. With the
-#   70-digit worker paused, gandalf has the cores next to the 3 certifiers.
+#   threads would limit the rate there before the API does. It shares
+#   gandalf's 8 cores with the 70-digit worker's 8 threads and the 3
+#   certifiers, but now runs only about 10 minutes per tick.
 # factordb credits nothing for these numbers; this clears the queue.
 #
 # Exit status: as in factordb-cronjob.yaml, and mapped the same way by the
@@ -107,7 +111,7 @@ spec:
                 - --digits=29-59
                 - --timeout=60
                 - --threads=6
-                - --report-batch=15
+                - --report-batch=30
                 - --max-quota=0.95
                 - --wait-for-quota
                 - --state-dir=/data
