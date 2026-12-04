@@ -22,15 +22,21 @@
 # is exempt from the quota.
 #
 # Clearing this range is the priority while the 70-digit CronJob is
-# suspended, so it runs faster, and the 20-28 digit run stops at 40% of a quota
-# window to leave it the rest (this one stops at the default 80%):
-# - --report-batch=5 sends 5 reports per request as one JSON-RPC batch:
-#   0.23 requests per number and 209 numbers/min at 20 digits on gandalf,
-#   where the 800 s processing-time budget (about 140 ms per report) is the
-#   limit, so expect quota stops (exit 3) and resumes at the next tick. factordb
-#   doesn't say whether batch calls count against its rate limit; a test of
-#   40 drew no 429, and a 429 locks out this address for an hour, which the
-#   lockout handling covers. Set it back to 1 if 429s appear.
+# suspended, so this run aims to use 95% of every quota window, and the 20-28
+# digit run stops at 40% to leave it the rest:
+# - --max-quota=0.95: quota_status reports the account's use across every
+#   worker, and this run checks it every 15 s. At about 1,200 reports/min and
+#   30 ms each, 15 s adds about 1% of the 800 s budget, so it stops near 96%.
+#   The certifiers stop at their default 80%, so after that point this run
+#   has the window to itself.
+# - --report-batch=15 sends 15 reports per request as one JSON-RPC batch.
+#   With 5, at about 80 requests/min, the run reached about 300 reports/min
+#   at 33 digits and never used more than 80% of a window: the request
+#   spacing was the limit, not the quota. Expect quota stops (exit 3) and
+#   resumes at the next tick. factordb doesn't say whether batch calls count
+#   against its rate limit; a test of 40 drew no 429, and a 429 locks out
+#   this address for an hour, which the lockout handling covers. Lower it
+#   if 429s appear.
 # - --threads=6: numbers to 30 digits factor in milliseconds, but at 58-59
 #   digits (about 21,000 of them) the sieve takes seconds each, and 2
 #   threads would limit the rate there before the API does. With the
@@ -97,7 +103,8 @@ spec:
                 - --digits=29-59
                 - --timeout=60
                 - --threads=6
-                - --report-batch=5
+                - --report-batch=15
+                - --max-quota=0.95
                 - --state-dir=/data
               env:
                 - name: FACTORDB_TOKEN
