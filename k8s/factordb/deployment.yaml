@@ -26,7 +26,7 @@
 # hour on a Pi 4. Three replicas ran until 2026-12-04, when they and the
 # factoring CronJobs together wanted more than gandalf's cores (Pending pods,
 # KubeCPUOvercommit, NodeSystemSaturation); one leaves room for the single
-# factoring CronJob, whose 8 threads use whatever is idle. The five Pi
+# factoring CronJob, capped at 4 cores. The five Pi
 # replicas (deployment-pi.yaml) keep certifying. Replicas pick at random
 # from each fresh list, so they rarely duplicate work. They share /data (ReadWriteOnce is fine: all are on gandalf) with the
 # CronJob, so a 429 seen by any of them blocks all, which is right because

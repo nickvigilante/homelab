@@ -76,7 +76,8 @@ Pause factoring by setting `suspend: true` in the CronJob file, and a certifier 
 To replace a running factoring Job, suspend the CronJob, delete the Job, then unsuspend and let the next tick start the new one.
 Unsuspending starts a tick missed in the last 5 minutes (`startingDeadlineSeconds`) straight away, so don't also start one by hand.
 To move to a newer build, change all three image tags to the new `main` commit's short SHA.
-At 70 digits the run uses 8 threads and a 150 s timeout; the comments in `factordb-cronjob.yaml` give the benchmark behind those numbers.
+At 70 digits the run uses 4 threads and a 150 s timeout, and the pod is limited to 4 cores, so gandalf keeps about 3 cores free for its other services; the comments in `factordb-cronjob.yaml` give the benchmark behind those numbers.
+With 8 threads and an 8-core limit, as until 2026-12-04, the run kept gandalf's load at 8 and fired `NodeSystemSaturation`.
 The 20–28 and 29–59 digit parts are bound by the API and factordb's per-account quota, which the certifiers share.
 20–28 digits never run out, because new composites at those sizes keep arriving, so that part ends at its 30-minute cap; 29–59 digits cleared their backlog on 2026-12-04, and since then that part takes about 10 minutes.
 Until 2026-12-04 each size range had its own CronJob, and with three certifiers on gandalf they overcommitted its CPU.

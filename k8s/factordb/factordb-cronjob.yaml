@@ -111,15 +111,17 @@ spec:
                   }
                   size 1800 forever --digits=20-28 --timeout=60 --threads=2 \
                     --report-batch=5 --max-quota=0.4
-                  size 3600 forever --digits=29-59 --timeout=60 --threads=6 \
+                  size 3600 forever --digits=29-59 --timeout=60 --threads=4 \
                     --report-batch=30 --max-quota=0.95 --wait-for-quota
                   left=$((21600 - ($(date +%s) - start)))
                   if [ "$left" -gt 60 ]; then
-                    # 70 digits: the hybrid's slowest number took 80 s at 8
-                    # threads (ba412c6 benchmark, 30-number sets), so 150 s
-                    # leaves room; 8 threads ran about 21 numbers/min against
-                    # 16 at 4.
-                    size "$left" forever --digits=70 --timeout=150 --threads=8
+                    # 70 digits: 4 threads ran about 16 numbers/min against 21
+                    # at 8 (ba412c6 benchmark, 30-number sets). 8 threads kept
+                    # gandalf's load at 8 and fired NodeSystemSaturation, so
+                    # 4 leave about 3 cores for its other services. The
+                    # slowest number took 80 s at 8 threads, about 105 s at
+                    # 4 by that ratio, so 150 s still leaves room.
+                    size "$left" forever --digits=70 --timeout=150 --threads=4
                   fi
               env:
                 - name: FACTORDB_TOKEN
@@ -129,15 +131,14 @@ spec:
                       key: token
               resources:
                 # One request for every size: the 70-digit part is CPU-bound,
-                # the smaller sizes wait on the API. The limit lets the threads
-                # use whatever the certifier and gandalf's other services
-                # leave idle, which the CPU scheduler shares out in proportion
-                # to the requests. The 8-thread benchmark ran within 1 GiB.
+                # the smaller sizes wait on the API. The limit matches the 4
+                # threads, half of gandalf's 8 cores, so the run never takes
+                # the whole node. The 8-thread benchmark ran within 1 GiB.
                 requests:
                   cpu: "1"
                   memory: 256Mi
                 limits:
-                  cpu: "8"
+                  cpu: "4"
                   memory: 1Gi
               securityContext:
                 allowPrivilegeEscalation: false
