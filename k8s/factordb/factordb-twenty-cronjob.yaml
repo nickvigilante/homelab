@@ -12,14 +12,15 @@
 #
 # factordb's quota is per account, so this run and the 29-59 run share it.
 # --max-quota=0.4 stops this one once any budget is 40% used in a 30-minute
-# window; the 29-59 run stops at the default 80%, so it keeps at least half
-# of each window while it clears its range. The processing-time budget is
+# window; the 29-59 run stops at 95%, so it keeps more than half of each
+# window while it clears its range. The processing-time budget is
 # the one that fills: about 140 ms per report, 209 reports/min at full
 # speed. Expect this run to stop (exit 3, counted as success) partway
 # through most windows and resume at the next tick after the reset.
 #
 # Numbers this small factor in milliseconds, so 2 threads are plenty; the
-# API and the quota are the limits. --report-batch=5 as in the 29-59 run.
+# API and the quota are the limits. --report-batch=5, which the 40% cap
+# makes enough; the 29-59 run uses 15 to reach its 95%.
 #
 # Shares /data, gandalf's address and lockout.json with the other CronJobs,
 # and the results database's per-number claims keep the runs apart.
