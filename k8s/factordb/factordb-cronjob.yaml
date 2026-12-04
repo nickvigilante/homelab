@@ -2,6 +2,25 @@
 # them, and reports the factors. Source and image:
 # github.com/nickvigilante/factordb (ghcr.io/nickvigilante/factordb:<sha7>).
 #
+# One CronJob for every size, so gandalf runs at most one factoring pod. Until
+# 2026-12-04 three CronJobs (20-28, 29-59 and 70 digits) could run at once
+# beside three certify replicas; with the 70-digit worker resumed they wanted
+# more than gandalf's 8 cores, left pods Pending for half an hour, and fired
+# KubeCPUOvercommit, KubeMemoryOvercommit and NodeSystemSaturation.
+#
+# Each run works the sizes in turn, each a `factordb forever` with its own
+# cap from timeout:
+#   1. 20-28 digits for up to 30 min. New composites at these sizes arrive
+#      about as fast as they are cleared, so it never runs out; the cap, or
+#      40% of a quota window, ends it.
+#   2. 29-59 digits until none are left, which takes about 10 minutes since
+#      the backlog was cleared on 2026-12-04, for up to 60 min. It may use 95%
+#      of a quota window, waiting for the reset rather than stopping
+#      (--wait-for-quota), so a new pile at these sizes is cleared first.
+#   3. 70 digits, where factordb credits factors, for the rest of the 6 h.
+# The next tick after a run ends starts again at 20 digits, so the small
+# sizes are cleared about every 6 hours.
+#
 # A CronJob rather than a Deployment, because `factordb forever` exits on its
 # own: with status 3 when a factordb budget reaches --max-quota (budgets reset
 # every 30 minutes), and with 0 when a --digits range has nothing left. A
@@ -10,19 +29,19 @@
 # it to one run at a time, so no two pods share the SQLite database or the
 # API budget.
 #
-# Exit status (factordb --help lists them), as mapped by the wrapper below:
-#   0    finished                                        -> Job succeeds
-#   124  the 6 h run cap was reached                     -> Job succeeds
-#   3    a budget reached --max-quota                    -> Job succeeds;
+# Exit status (factordb --help lists them), as the wrapper below maps it:
+#   0    the range is done                    -> next size
+#   124  the size's cap was reached           -> next size
+#   3    a budget reached --max-quota         -> next size; after the last,
 #        the next tick resumes after the reset
 #   4    an earlier 429's lockout is still active, so the run sent nothing
-#                                                        -> Job succeeds
+#                                             -> run ends, Job succeeds
 #   2    HTTP 429: factordb wrote a one-hour lockout to /data, and later runs
 #        exit 4 before sending any request until it expires -> Job fails, so
 #        KubeJobFailed fires
-#   1    a real error                                    -> Job fails
-# Since fc0b10e, forever retries timeouts, dropped connections and 5xx
-# responses itself (1, 2, 4, 8, then 15 min apart), so a 1 is not transient.
+#   1    a real error                         -> Job fails
+# forever retries timeouts, dropped connections, 5xx and 405 responses
+# itself, from its first request on (2c06910), so a 1 is not transient.
 # Never add --force: it skips that lockout.
 #
 # Don't start a run by hand with `kubectl create job --from=cronjob/factordb`:
@@ -34,16 +53,14 @@ metadata:
   name: factordb
   namespace: factordb
 spec:
-  # Every 10 minutes, so a run stopped by the quota resumes soon after the
-  # 30-minute window resets. A tick that finds the quota still used costs two
-  # requests (whoami and quota_status) and exits.
+  # Every 10 minutes, so a run that ended resumes soon after. A tick that
+  # finds the quota still used costs a few requests (whoami and quota_status)
+  # and exits.
   schedule: "*/10 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
-  # Paused 2026-12-03 while the 20-59 digit backlog was cleared, and resumed
-  # 2026-12-04 once it was. Set to true to pause it again.
   suspend: false
   jobTemplate:
     spec:
@@ -71,28 +88,39 @@ spec:
                 - /bin/sh
                 - -c
                 - |
-                  # timeout ends a run after 6 h, ahead of KubeJobNotCompleted's 12 h,
-                  # and passes SIGTERM on to factordb.
-                  timeout 6h factordb "$@" &
-                  pid=$!
-                  trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
-                  while kill -0 "$pid" 2>/dev/null; do wait "$pid"; rc=$?; done
-                  case "$rc" in
-                    3 | 4 | 124) exit 0 ;;
-                    *) exit "$rc" ;;
-                  esac
-                - factordb
-              args:
-                - forever
-                - --digits=70
-                # Hybrid at 70 digits on gandalf (ba412c6 benchmark, 30-number
-                # sets): the slowest number took 80 s at 8 threads, so 150 s
-                # leaves room without giving up on solvable numbers.
-                - --timeout=150
-                # 8 threads ran about 21 numbers/min against 16 at 4; the gain
-                # from hyperthreading is real but uneven, and 6 was no steadier.
-                - --threads=8
-                - --state-dir=/data
+                  # The whole run stops after 6 h, ahead of KubeJobNotCompleted's
+                  # 12 h. A SIGTERM is passed on to the running factordb, which
+                  # sends its waiting reports before it exits.
+                  start=$(date +%s)
+                  pid=
+                  trap 'if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null; wait "$pid"; fi; exit 143' TERM INT
+                  # size SECONDS ARGS...: one size, capped at SECONDS.
+                  size() {
+                    cap=$1
+                    shift
+                    timeout "${cap}s" factordb "$@" --state-dir=/data &
+                    pid=$!
+                    wait "$pid"
+                    rc=$?
+                    pid=
+                    case "$rc" in
+                      0 | 3 | 124) ;;
+                      4) exit 0 ;;
+                      *) exit "$rc" ;;
+                    esac
+                  }
+                  size 1800 forever --digits=20-28 --timeout=60 --threads=2 \
+                    --report-batch=5 --max-quota=0.4
+                  size 3600 forever --digits=29-59 --timeout=60 --threads=6 \
+                    --report-batch=30 --max-quota=0.95 --wait-for-quota
+                  left=$((21600 - ($(date +%s) - start)))
+                  if [ "$left" -gt 60 ]; then
+                    # 70 digits: the hybrid's slowest number took 80 s at 8
+                    # threads (ba412c6 benchmark, 30-number sets), so 150 s
+                    # leaves room; 8 threads ran about 21 numbers/min against
+                    # 16 at 4.
+                    size "$left" forever --digits=70 --timeout=150 --threads=8
+                  fi
               env:
                 - name: FACTORDB_TOKEN
                   valueFrom:
@@ -100,18 +128,13 @@ spec:
                       name: factordb-token
                       key: token
               resources:
-                # 70-digit factoring is CPU-bound, but gandalf's cores are shared
-                # with three certify replicas (1 CPU each) and factordb-small.
-                # The request guarantees 2 cores, small enough that all of them
-                # fit gandalf's 8 (about 7.55 requested); the limit lets the 8
-                # threads use whatever the others leave idle, which the CPU
-                # scheduler shares out in proportion to the requests. A request
-                # of 4 left two certify replicas Pending, and they would then
-                # have taken the cores whenever a 70-digit run ended, leaving
-                # the next one unschedulable. The 8-thread benchmark ran within
-                # the 1 GiB limit.
+                # One request for every size: the 70-digit part is CPU-bound,
+                # the smaller sizes wait on the API. The limit lets the threads
+                # use whatever the certifier and gandalf's other services
+                # leave idle, which the CPU scheduler shares out in proportion
+                # to the requests. The 8-thread benchmark ran within 1 GiB.
                 requests:
-                  cpu: "2"
+                  cpu: "1"
                   memory: 256Mi
                 limits:
                   cpu: "8"
