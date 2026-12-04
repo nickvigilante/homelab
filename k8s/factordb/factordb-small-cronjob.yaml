@@ -32,11 +32,15 @@
 # - --report-batch=15 sends 15 reports per request as one JSON-RPC batch.
 #   With 5, at about 80 requests/min, the run reached about 300 reports/min
 #   at 33 digits and never used more than 80% of a window: the request
-#   spacing was the limit, not the quota. Expect quota stops (exit 3) and
-#   resumes at the next tick. factordb doesn't say whether batch calls count
-#   against its rate limit; a test of 40 drew no 429, and a 429 locks out
-#   this address for an hour, which the lockout handling covers. Lower it
-#   if 429s appear.
+#   spacing was the limit, not the quota. factordb doesn't say whether batch
+#   calls count against its rate limit; a test of 40 drew no 429, and a 429
+#   locks out this address for an hour, which the lockout handling covers.
+#   Lower it if 429s appear.
+# - --wait-for-quota: at 95% the run sleeps until 30 s past the reset and
+#   carries on, rather than exiting 3 and leaving the next start to the
+#   schedule. The windows reset at :07 and :37, so a run started at the next
+#   tick lost 8 minutes of every window, and filling 95% takes about 16 of
+#   the 22 left. A run now ends only at the 6 h cap (124) or when 59 is done.
 # - --threads=6: numbers to 30 digits factor in milliseconds, but at 58-59
 #   digits (about 21,000 of them) the sieve takes seconds each, and 2
 #   threads would limit the rate there before the API does. With the
@@ -81,7 +85,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: factordb
-              image: ghcr.io/nickvigilante/factordb:52f2683
+              image: ghcr.io/nickvigilante/factordb:4f6315e
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
@@ -105,6 +109,7 @@ spec:
                 - --threads=6
                 - --report-batch=15
                 - --max-quota=0.95
+                - --wait-for-quota
                 - --state-dir=/data
               env:
                 - name: FACTORDB_TOKEN
