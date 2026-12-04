@@ -20,7 +20,7 @@
 #
 # Numbers this small factor in milliseconds, so 2 threads are plenty; the
 # API and the quota are the limits. --report-batch=5, which the 40% cap
-# makes enough; the 29-59 run uses 15 to reach its 95%.
+# makes enough; the 29-59 run uses 30 to reach its 95%.
 #
 # Shares /data, gandalf's address and lockout.json with the other CronJobs,
 # and the results database's per-number claims keep the runs apart.
