@@ -65,7 +65,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: certify
-          image: ghcr.io/nickvigilante/factordb:4f6315e
+          image: ghcr.io/nickvigilante/factordb:2c06910
           imagePullPolicy: IfNotPresent
           args:
             - certify
