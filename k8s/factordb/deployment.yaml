@@ -54,6 +54,8 @@ spec:
       labels:
         app: factordb-certify
     spec:
+      # Below every other workload; see priorityclass.yaml.
+      priorityClassName: factordb-free
       nodeSelector:
         kubernetes.io/hostname: gandalf
       securityContext:
@@ -79,10 +81,12 @@ spec:
                   name: factordb-token
                   key: token
           resources:
-            # One core for the single-threaded ecpp. Memory: ecpp allocates
-            # a 1 GiB PARI stack up front.
+            # Up to one core for the single-threaded ecpp, which it gets
+            # whenever gandalf has one idle; the small request lets other
+            # services take it first under contention. Memory: ecpp
+            # allocates a 1 GiB PARI stack up front.
             requests:
-              cpu: "1"
+              cpu: 100m
               memory: 1536Mi
             limits:
               cpu: "1"

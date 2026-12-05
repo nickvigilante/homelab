@@ -11,13 +11,13 @@
 # room for both.
 #
 # One replica per core, keeping one core per node free, on Pis with 4 GB of
-# RAM or more. The requests below place the five replicas:
-#   frodo    Pi 5, 8 GB: 3 replicas. The CPU request caps it at 3, since 4
-#            cores less the DaemonSets' requests leaves room for 3 x 1 CPU.
-#   samwise  Pi 4, 4 GB: 2 replicas. The memory request caps it at 2: its
-#            3.6 GiB allocatable can't hold 3 x 1280Mi, and ecpp's 1 GiB stack
-#            per replica on top of the 1 GiB the node already uses would not
-#            fit 3 either.
+# RAM or more: three on frodo (Pi 5, 8 GB) and two on samwise (Pi 4, 4 GB).
+# The topology spread below splits the five 3 and 2, and samwise's memory
+# caps it at 2: its 3.6 GiB allocatable can't hold 3 x 1280Mi, and ecpp's
+# 1 GiB stack per replica on top of the 1 GiB the node already uses would
+# not fit 3 either. Each requests only 100m CPU, so the Pis' other services,
+# Pi-hole among them, get any core they want first, and a proof takes
+# longer while they do.
 #
 # --state-dir is an emptyDir, as certify never opens factordb.sqlite and the
 # PVC is local to gandalf. That means a 429 lockout written by one pod is not
@@ -55,8 +55,19 @@ spec:
       labels:
         app: factordb-certify-pi
     spec:
+      # Below every other workload; see priorityclass.yaml.
+      priorityClassName: factordb-free
       nodeSelector:
         kubernetes.io/arch: arm64
+      # 3 on one Pi and 2 on the other, now that a 100m CPU request no
+      # longer caps how many fit on frodo.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: factordb-certify-pi
       securityContext:
         runAsUser: 10001
         runAsGroup: 10001
@@ -81,7 +92,7 @@ spec:
                   key: token
           resources:
             requests:
-              cpu: "1"
+              cpu: 100m
               memory: 1280Mi
             limits:
               cpu: "1"

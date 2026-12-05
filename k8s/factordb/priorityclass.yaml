@@ -1,0 +1,20 @@
+# factordb is free work: it should use only CPU and room that nothing else
+# wants. Every other workload in the cluster has priority 0 (no PriorityClass
+# and no global default), so a negative value puts all factordb pods below
+# them. When a pod of Authentik, Coder, Jellyfin, Pi-hole or anything else
+# can't be scheduled for lack of room, the scheduler evicts factordb pods to
+# make it; under memory pressure the kubelet evicts them first.
+# preemptionPolicy: Never means a factordb pod waits for room and never
+# evicts anything itself.
+#
+# Priority decides scheduling and eviction, not CPU time. Under contention
+# the kernel shares CPU in proportion to the pods' CPU requests, so the
+# factordb pods also request only 100m each (see their manifests).
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: factordb-free
+value: -1000
+globalDefault: false
+preemptionPolicy: Never
+description: Free factordb work; runs on spare capacity and is evicted first.

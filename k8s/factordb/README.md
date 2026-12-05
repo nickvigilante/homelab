@@ -6,6 +6,8 @@ Source, Dockerfile and image build live in [nickvigilante/factordb](https://gith
 ## Layout
 
 - `namespace.yaml` is the `factordb` namespace.
+- `priorityclass.yaml` is PriorityClass `factordb-free` (value −1000, never preempts), which every factordb pod uses.
+  The scheduler evicts factordb pods first to make room for any other workload, and each pod requests only 100m CPU, so under contention the kernel gives the other services the cores they want and factordb gets what is left.
 - `pv-pvc.yaml` is a 1 Gi `local-path` PVC for `/data`, which holds `factordb.sqlite` (WAL mode), `lockout.json` and `primality.jsonl`.
 - `external-secret.yaml` syncs the API token from BWS into Secret `factordb-token`.
 - `netpol-default-deny.yaml` refuses all ingress, since the worker serves nothing.
