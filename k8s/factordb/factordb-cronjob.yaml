@@ -66,6 +66,8 @@ spec:
             app: factordb
         spec:
           restartPolicy: Never
+          # Below every other workload; see priorityclass.yaml.
+          priorityClassName: factordb-free
           nodeSelector:
             kubernetes.io/hostname: gandalf
           securityContext:
@@ -111,12 +113,14 @@ spec:
                       name: factordb-token
                       key: token
               resources:
-                # The request leaves the certifier's core alone under
-                # contention. The limit matches the 4
-                # threads, half of gandalf's 8 cores, so the run never takes
-                # the whole node. The 8-thread benchmark ran within 1 GiB.
+                # A small request: under contention the kernel shares CPU in
+                # proportion to requests, so gandalf's other services win any
+                # core they want and this run gets what is left. The limit
+                # matches the 4 threads, half of gandalf's 8 cores, so the
+                # run never takes the whole node even when it is idle. The
+                # 8-thread benchmark ran within 1 GiB.
                 requests:
-                  cpu: "1"
+                  cpu: 100m
                   memory: 256Mi
                 limits:
                   cpu: "4"
