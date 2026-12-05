@@ -77,6 +77,6 @@ Unsuspending starts a tick missed in the last 5 minutes (`startingDeadlineSecond
 To move to a newer build, change all three image tags to the new `main` commit's short SHA.
 At 70 digits the run uses 4 threads and a 150 s timeout, and the pod is limited to 4 cores, so gandalf keeps about 3 cores free for its other services; the comments in `factordb-cronjob.yaml` give the benchmark behind those numbers.
 With 8 threads and an 8-core limit, as until 2026-12-04, the run kept gandalf's load at 8 and fired `NodeSystemSaturation`.
-factordb credits a factor only when it and its cofactor both have at least 30 digits, so the run sticks to 70 digits, where about a third of the numbers earn credit, and the certifiers to PRPs of 1500 digits and up.
+Since factordb credits a factor only when it and its cofactor both have at least 30 digits, the run sticks to 70 digits, where about a third of the numbers earn credit, and the certifiers to PRPs of 1500 digits and up.
 Until 2026-12-04 each size range had its own CronJob, and with three certifiers on gandalf they overcommitted its CPU.
 For a few hours after that, each run first cleared 20–28 and 29–59 digits, which earn no credit, before its 70-digit part; in all the worker factored over a million numbers at those sizes, clearing the 29–59 backlog of 410,836.
