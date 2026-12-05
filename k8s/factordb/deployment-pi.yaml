@@ -24,6 +24,18 @@
 # seen by the others or by gandalf's workers: each pod stops at its own first
 # 429 (the emptyDir survives container restarts, so its restart honours its
 # lockout), and the others may each draw one more 429. Never add --force.
+#
+# AppArmor is off for this container (appArmorProfile: Unconfined below). On
+# the Pis' 7.0 raspi kernel, containerd's default profile refuses every
+# signal inside a container, even a process signalling itself, while
+# gandalf's generic kernel allows them under the same label. ecpp -c checks
+# its certificate on PARI's thread pool, whose shutdown signals its threads,
+# so under that profile every proof hung after writing its certificate and
+# no Pi certified anything until 2026-12-04. The other settings here
+# (non-root, no capabilities, read-only root, RuntimeDefault seccomp, no
+# privilege escalation) already block most of what that profile guards.
+# Drop the override once the Pi kernel lets `sh -c 'kill -USR1 $$'` through
+# inside a pod.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -75,6 +87,10 @@ spec:
               cpu: "1"
               memory: 2Gi
           securityContext:
+            # See the comment at the top: the Pi kernel's AppArmor blocks
+            # signals inside the container, which hangs ecpp.
+            appArmorProfile:
+              type: Unconfined
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
