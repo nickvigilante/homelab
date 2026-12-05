@@ -2,24 +2,19 @@
 # them, and reports the factors. Source and image:
 # github.com/nickvigilante/factordb (ghcr.io/nickvigilante/factordb:<sha7>).
 #
-# One CronJob for every size, so gandalf runs at most one factoring pod. Until
+# One CronJob, so gandalf runs at most one factoring pod. Until
 # 2026-12-04 three CronJobs (20-28, 29-59 and 70 digits) could run at once
 # beside three certify replicas; with the 70-digit worker resumed they wanted
 # more than gandalf's 8 cores, left pods Pending for half an hour, and fired
 # KubeCPUOvercommit, KubeMemoryOvercommit and NodeSystemSaturation.
 #
-# Each run works the sizes in turn, each a `factordb forever` with its own
-# cap from timeout:
-#   1. 20-28 digits for up to 30 min. New composites at these sizes arrive
-#      about as fast as they are cleared, so it never runs out; the cap, or
-#      40% of a quota window, ends it.
-#   2. 29-59 digits until none are left, which takes about 10 minutes since
-#      the backlog was cleared on 2026-12-04, for up to 60 min. It may use 95%
-#      of a quota window, waiting for the reset rather than stopping
-#      (--wait-for-quota), so a new pile at these sizes is cleared first.
-#   3. 70 digits, where factordb credits factors, for the rest of the 6 h.
-# The next tick after a run ends starts again at 20 digits, so the small
-# sizes are cleared about every 6 hours.
+# Each run factors 70-digit composites for up to 6 h. factordb credits a
+# factor only when it and its cofactor both have at least 30 digits, so
+# smaller sizes earn nothing; at 70 digits about a third of the numbers
+# earn credit. From 2026-12-04 until that night each run first cleared 20-28
+# digits for 30 min and 29-59 until none were left (over a million numbers
+# factored at those sizes in all); they were dropped to spend the run on
+# credited work. New composites at 20-59 digits now wait for other workers.
 #
 # A CronJob rather than a Deployment, because `factordb forever` exits on its
 # own: with status 3 when a factordb budget reaches --max-quota (budgets reset
@@ -30,12 +25,12 @@
 # API budget.
 #
 # Exit status (factordb --help lists them), as the wrapper below maps it:
-#   0    the range is done                    -> next size
-#   124  the size's cap was reached           -> next size
-#   3    a budget reached --max-quota         -> next size; after the last,
-#        the next tick resumes after the reset
+#   0    no 70-digit composites are left      -> Job succeeds
+#   124  the 6 h cap was reached              -> Job succeeds
+#   3    a budget reached --max-quota         -> Job succeeds; the next tick
+#        resumes after the reset
 #   4    an earlier 429's lockout is still active, so the run sent nothing
-#                                             -> run ends, Job succeeds
+#                                             -> Job succeeds
 #   2    HTTP 429: factordb wrote a one-hour lockout to /data, and later runs
 #        exit 4 before sending any request until it expires -> Job fails, so
 #        KubeJobFailed fires
@@ -88,41 +83,27 @@ spec:
                 - /bin/sh
                 - -c
                 - |
-                  # The whole run stops after 6 h, ahead of KubeJobNotCompleted's
-                  # 12 h. A SIGTERM is passed on to the running factordb, which
-                  # sends its waiting reports before it exits.
-                  start=$(date +%s)
+                  # The run stops after 6 h, ahead of KubeJobNotCompleted's 12 h.
+                  # A SIGTERM is passed on to factordb, which sends its waiting
+                  # reports before it exits.
+                  #
+                  # 4 threads ran about 16 numbers/min against 21 at 8 (ba412c6
+                  # benchmark, 30-number sets). 8 threads kept gandalf's load at
+                  # 8 and fired NodeSystemSaturation, so 4 leave about 3 cores
+                  # for its other services. The slowest number took 80 s at 8
+                  # threads, about 105 s at 4 by that ratio, so 150 s still
+                  # leaves room.
                   pid=
                   trap 'if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null; wait "$pid"; fi; exit 143' TERM INT
-                  # size SECONDS ARGS...: one size, capped at SECONDS.
-                  size() {
-                    cap=$1
-                    shift
-                    timeout "${cap}s" factordb "$@" --state-dir=/data &
-                    pid=$!
-                    wait "$pid"
-                    rc=$?
-                    pid=
-                    case "$rc" in
-                      0 | 3 | 124) ;;
-                      4) exit 0 ;;
-                      *) exit "$rc" ;;
-                    esac
-                  }
-                  size 1800 forever --digits=20-28 --timeout=60 --threads=2 \
-                    --report-batch=5 --max-quota=0.4
-                  size 3600 forever --digits=29-59 --timeout=60 --threads=4 \
-                    --report-batch=30 --max-quota=0.95 --wait-for-quota
-                  left=$((21600 - ($(date +%s) - start)))
-                  if [ "$left" -gt 60 ]; then
-                    # 70 digits: 4 threads ran about 16 numbers/min against 21
-                    # at 8 (ba412c6 benchmark, 30-number sets). 8 threads kept
-                    # gandalf's load at 8 and fired NodeSystemSaturation, so
-                    # 4 leave about 3 cores for its other services. The
-                    # slowest number took 80 s at 8 threads, about 105 s at
-                    # 4 by that ratio, so 150 s still leaves room.
-                    size "$left" forever --digits=70 --timeout=150 --threads=4
-                  fi
+                  timeout 6h factordb forever --digits=70 --timeout=150 \
+                    --threads=4 --state-dir=/data &
+                  pid=$!
+                  wait "$pid"
+                  rc=$?
+                  case "$rc" in
+                    0 | 3 | 4 | 124) exit 0 ;;
+                    *) exit "$rc" ;;
+                  esac
               env:
                 - name: FACTORDB_TOKEN
                   valueFrom:
@@ -130,8 +111,8 @@ spec:
                       name: factordb-token
                       key: token
               resources:
-                # One request for every size: the 70-digit part is CPU-bound,
-                # the smaller sizes wait on the API. The limit matches the 4
+                # The request leaves the certifier's core alone under
+                # contention. The limit matches the 4
                 # threads, half of gandalf's 8 cores, so the run never takes
                 # the whole node. The 8-thread benchmark ran within 1 GiB.
                 requests:

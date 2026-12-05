@@ -10,7 +10,7 @@ Source, Dockerfile and image build live in [nickvigilante/factordb](https://gith
 - `external-secret.yaml` syncs the API token from BWS into Secret `factordb-token`.
 - `netpol-default-deny.yaml` refuses all ingress, since the worker serves nothing.
 - `factordb-cronjob.yaml` runs `factordb forever` every 10 minutes, one run at a time, pinned to gandalf.
-  Each run works 20–28 digits for up to 30 minutes, then 29–59 until none are left, then 70 digits for the rest of its 6 hours, so gandalf never runs more than one factoring pod; its comment gives each size's settings.
+  Each run factors 70-digit composites for up to 6 hours, the smallest size where factordb's credit is common, and gandalf never runs more than one factoring pod.
 - `deployment.yaml` runs `factordb certify` as Deployment `factordb-certify`, which proves PRPs with CM's `ecpp` and uploads the certificates; see the comment at its top for why it is a Deployment.
   `ecpp` is single-threaded, so it is scaled with `replicas`: one, one core and up to 3 GiB.
 - `deployment-pi.yaml` runs the same `certify` job as Deployment `factordb-certify-pi` on the arm64 Raspberry Pis, five replicas (three on frodo, two on samwise), with an `emptyDir` for `--state-dir`.
@@ -24,8 +24,7 @@ Reconciled by the `factordb` Flux Kustomization (`clusters/gandalf/factordb.yaml
 A Deployment would restart it straight away and again at every quota window, firing `KubePodCrashLooping`.
 The CronJob's schedule sets the retry pace instead, and `concurrencyPolicy: Forbid` keeps it to one pod, so nothing shares the SQLite database or doubles the API traffic.
 
-The CronJob's wrapper moves on to the next size after a deliberate stop: status 0 (the range is done), status 3 (a quota stop) and status 124 (the size's cap).
-Status 4 (an earlier 429's lockout is still active, so nothing was sent) ends the run as a success.
+The CronJob's wrapper ends the Job as a success after a deliberate stop: status 0 (the range is done), status 3 (a quota stop), status 4 (an earlier 429's lockout is still active, so nothing was sent) and status 124 (the 6-hour cap).
 Status 1 is a real error and fails the Job; `forever` retries timeouts, dropped connections and server errors itself, so a 1 is not transient.
 Status 2 means HTTP 429: the worker has written a one-hour lockout to `/data`, later runs exit 4 before sending any request until it expires, and the Job fails so that `KubeJobFailed` fires.
 Never add `--force`, which skips that lockout.
@@ -59,7 +58,7 @@ Don't start a factoring run by hand with `kubectl create job --from=cronjob/…`
 The CronJob doesn't count a Job made that way as active, so `concurrencyPolicy: Forbid` ignores it and the next tick starts a second run beside it.
 Wait for the next tick instead; it is never more than 10 minutes away.
 
-Follow the factoring run, one line per number (a `moving on` line marks each size it reaches):
+Follow the factoring run, one line per number (`(reported, N credited)` gives the credit for each):
 
 ```bash
 kubectl -n factordb logs -f --prefix -l app=factordb
@@ -78,6 +77,6 @@ Unsuspending starts a tick missed in the last 5 minutes (`startingDeadlineSecond
 To move to a newer build, change all three image tags to the new `main` commit's short SHA.
 At 70 digits the run uses 4 threads and a 150 s timeout, and the pod is limited to 4 cores, so gandalf keeps about 3 cores free for its other services; the comments in `factordb-cronjob.yaml` give the benchmark behind those numbers.
 With 8 threads and an 8-core limit, as until 2026-12-04, the run kept gandalf's load at 8 and fired `NodeSystemSaturation`.
-The 20–28 and 29–59 digit parts are bound by the API and factordb's per-account quota, which the certifiers share.
-20–28 digits never run out, because new composites at those sizes keep arriving, so that part ends at its 30-minute cap; 29–59 digits cleared their backlog on 2026-12-04, and since then that part takes about 10 minutes.
+factordb credits a factor only when it and its cofactor both have at least 30 digits, so the run sticks to 70 digits, where about a third of the numbers earn credit, and the certifiers to PRPs of 1500 digits and up.
 Until 2026-12-04 each size range had its own CronJob, and with three certifiers on gandalf they overcommitted its CPU.
+For a few hours after that, each run first cleared 20–28 and 29–59 digits, which earn no credit, before its 70-digit part; in all the worker factored over a million numbers at those sizes, clearing the 29–59 backlog of 410,836.
