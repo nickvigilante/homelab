@@ -1,0 +1,75 @@
+# Keeps k3s on the stable channel: gandalf first, then the Pi agents.
+#
+# How it works: the controller polls the channel URL, which redirects to
+# the current stable release (e.g. v1.37.3+k3s1). When a node's version
+# differs, it runs a Job on that node with the matching
+# rancher/k3s-upgrade image, which swaps the k3s binary and restarts the
+# service. Running containers survive a k3s restart, so upgrades cost a
+# minute or two of API/kubelet downtime per node, not pod restarts.
+#
+# Ordering: the agent Plan's `prepare` step blocks until the server Plan
+# has finished, so an agent is never newer than gandalf (a kubelet
+# newer than the API server is unsupported; pippin joined that way on
+# 2026-12-05 before ansible/provision-pi.yml learned to match gandalf).
+#
+# One minor at a time: stable advances one minor at a time, and the
+# controller follows it continuously, so the server never skips a minor
+# as long as this keeps running. After a long outage of this controller,
+# check `kubectl version` against stable before letting it catch up.
+#
+# Window: Saturday daytime, when someone is around to notice breakage.
+# The v1.35 to v1.37 jump on 2026-12-05 shipped Traefik chart 42, which
+# silently ignored our service.type override and took ingress down.
+# Bundled-chart changes like that are the main risk of unattended
+# upgrades, so they should land while someone is watching.
+#
+# cordon, not drain: gandalf is the only control plane and runs nearly
+# everything, so draining it would evict the whole stack for a binary
+# swap. Cordoning just stops new pods landing mid-upgrade.
+apiVersion: upgrade.cattle.io/v1
+kind: Plan
+metadata:
+  name: k3s-server
+  namespace: system-upgrade
+spec:
+  channel: https://update.k3s.io/v1-release/channels/stable
+  concurrency: 1
+  cordon: true
+  nodeSelector:
+    matchExpressions:
+      - key: node-role.kubernetes.io/control-plane
+        operator: In
+        values: ["true"]
+  serviceAccountName: system-upgrade
+  upgrade:
+    image: rancher/k3s-upgrade
+  window:
+    days: ["saturday"]
+    startTime: "10:00"
+    endTime: "14:00"
+    timeZone: America/New_York
+---
+apiVersion: upgrade.cattle.io/v1
+kind: Plan
+metadata:
+  name: k3s-agent
+  namespace: system-upgrade
+spec:
+  channel: https://update.k3s.io/v1-release/channels/stable
+  concurrency: 1
+  cordon: true
+  nodeSelector:
+    matchExpressions:
+      - key: node-role.kubernetes.io/control-plane
+        operator: DoesNotExist
+  prepare:
+    image: rancher/k3s-upgrade
+    args: ["prepare", "k3s-server"]
+  serviceAccountName: system-upgrade
+  upgrade:
+    image: rancher/k3s-upgrade
+  window:
+    days: ["saturday"]
+    startTime: "10:00"
+    endTime: "14:00"
+    timeZone: America/New_York

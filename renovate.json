@@ -15,6 +15,17 @@
       "dependencyDashboardApproval": true
     }
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Upstream release-asset URLs in kustomizations (e.g. system-upgrade-controller)",
+      "managerFilePatterns": ["/^k8s/.+/kustomization\\.ya?ml$/"],
+      "matchStrings": [
+        "https://github\\.com/(?<depName>[^/]+/[^/]+)/releases/download/(?<currentValue>v[^/]+)/"
+      ],
+      "datasourceTemplate": "github-releases"
+    }
+  ],
   "flux": {
     "managerFilePatterns": ["/^(k8s|clusters|sources)/.+\\.ya?ml$/"]
   },
