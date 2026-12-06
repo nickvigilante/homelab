@@ -41,8 +41,14 @@ spec:
     nodeSelector:
       kubernetes.io/hostname: gandalf
     hostNetwork: true
+    # Traefik chart 42 (k3s v1.37) reads the type from service.spec.type
+    # and ignores the old top-level service.type; with only the old key
+    # the Service reverted to LoadBalancer and svclb pods took 80/443,
+    # leaving Traefik Pending (2026-12-05). Keep both for older charts.
     service:
       type: ClusterIP
+      spec:
+        type: ClusterIP
     # Bind Traefik directly to 80/443 (chart default is 8000/8443).
     # The host sysctl ip_unprivileged_port_start=0 makes these bindable
     # by the chart's default uid 65532. See top-of-file rationale.

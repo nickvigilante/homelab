@@ -48,12 +48,12 @@ all:
         frodo: # Pi 5, Ubuntu Server 26.04 ARM64
           ansible_host: 192.168.50.11
           ansible_become_exe: /usr/bin/sudo.ws
-          # merry:                           # next Pi 4B
-          #   ansible_host: 192.168.50.13
-          #   ansible_become_exe: /usr/bin/sudo.ws
-          # pippin:                          # next Pi 4B
-          #   ansible_host: 192.168.50.14
-          #   ansible_become_exe: /usr/bin/sudo.ws
+        merry: # Pi 4B, Ubuntu Server 26.04 ARM64
+          ansible_host: 192.168.50.13
+          ansible_become_exe: /usr/bin/sudo.ws
+        pippin: # Pi 4B, Ubuntu Server 26.04 ARM64
+          ansible_host: 192.168.50.14
+          ansible_become_exe: /usr/bin/sudo.ws
           # pihole-standby:                  # dedicated Pi-hole appliance
           #   ansible_host: 192.168.50.15    # likely Pi OS Lite — drop the
           #   k3s_node_labels:               # become_exe override if so.

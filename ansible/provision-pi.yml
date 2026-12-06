@@ -93,6 +93,23 @@
         cacheable: false
       when: not k3s_binary.stat.exists
 
+    # Agents install gandalf's exact k3s version. A kubelet newer than
+    # the API server is unsupported, and get.k3s.io's stable channel can
+    # run ahead of gandalf (pippin joined at v1.37 against v1.35,
+    # 2026-12-05). Output looks like "k3s version v1.35.4+k3s1 (abc123)".
+    - name: Read gandalf's k3s server version
+      ansible.builtin.command:
+        cmd: k3s --version
+      register: k3s_server_version
+      delegate_to: gandalf
+      changed_when: false
+      when: not k3s_binary.stat.exists
+
+    - name: Stash k3s_version for the agent install
+      ansible.builtin.set_fact:
+        k3s_version: "{{ k3s_server_version.stdout_lines[0].split()[2] }}"
+      when: not k3s_binary.stat.exists
+
   tasks:
     # ---- Base system ----------------------------------------------------
 
@@ -222,13 +239,19 @@
       notify: Reload systemd
 
     # k3s install script is idempotent — re-runs are safe and pick up
-    # config changes. INSTALL_K3S_VERSION pinning is intentionally left
-    # to the env (or omitted to track stable) so gandalf and agents
-    # don't drift unintentionally; bump centrally when you upgrade.
+    # config changes. INSTALL_K3S_VERSION is gandalf's own version (read
+    # in pre_tasks), so agents follow gandalf rather than the stable
+    # channel; upgrade gandalf first and new agents follow.
+    # pipefail: without it a failed curl feeds `sh -` an empty script,
+    # which exits 0 and leaves no k3s-agent unit behind (pippin,
+    # 2026-12-05, when DNS died behind an unsigned Tailnet Lock node).
     - name: Install k3s agent
       ansible.builtin.shell:
+        executable: /bin/bash
         cmd: |
+          set -o pipefail
           curl -sfL https://get.k3s.io | \
+            INSTALL_K3S_VERSION={{ k3s_version | quote }} \
             K3S_URL={{ k3s_url | quote }} \
             K3S_TOKEN={{ k3s_token | default('') | quote }} \
             INSTALL_K3S_EXEC="agent" \
