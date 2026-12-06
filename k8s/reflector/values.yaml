@@ -37,12 +37,18 @@ nodeSelector:
 # Secrets / ConfigMaps under watch; the previous 128Mi cap caused ~9
 # OOM-restarts per day and drove the NodeMemoryMajorPagesFaults alert
 # spam (#173).
+#
+# Raised to 512Mi on 2026-12-06: daily peaks had crept to 227–249 MiB
+# (90–97% of 256Mi), spiking at the hourly watch re-list of every
+# Secret/ConfigMap. After the k3s v1.37 upgrade they reached 255 MiB and
+# reflector was OOM-killed 3 times in a day (ContainerOOMKilled alerts),
+# after 9 days with no restarts. The limit still catches a real leak.
 resources:
   requests:
     cpu: 10m
-    memory: 64Mi
+    memory: 128Mi
   limits:
-    memory: 256Mi
+    memory: 512Mi
 
 # Reflector defaults to non-root + read-only root FS (good). No
 # overrides needed for our use case.
