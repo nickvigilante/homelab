@@ -1,0 +1,13 @@
+# Full Flux takeover from day one: nothing here was ever applied by hand.
+#
+# The controller comes straight from the upstream release assets, pinned
+# by tag. The repo-root kustomization.yaml upstream pins a stale image
+# tag (v0.20.1 at the v0.21.1 tag), so the release assets are the
+# reliable source. Renovate bumps both URLs together through the custom
+# manager in renovate.json.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/crd.yaml
+  - https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/system-upgrade-controller.yaml
+  - k3s-plan.yaml

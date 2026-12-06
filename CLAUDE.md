@@ -211,22 +211,11 @@ gotchas to remember:
   byte**. Strict mode rejects `http` vs `https` and trailing-slash
   mismatches.
 
-**Lint:** the kubeconform CI filter at `.github/workflows/lint.yml`
-covers raw + Flux-era filenames: `namespace.yaml`, `pv-pvc.yaml`,
-`secret.example.yaml`, `deployment.yaml`, `*-job.yaml`, `*-cronjob.yaml`,
-`clusterissuer-*.yaml`, `certificate.yaml`, `ingress-*.yaml`,
-`middleware-*.yaml`, `netpol-*.yaml`, `redis.yaml`, `helmrelease.yaml`,
-`*-helmrelease.yaml` (e.g. `postgres-helmrelease.yaml` — a HelmRelease that
-isn't the directory's main one), `external-secret.yaml`,
-`clustersecretstore.yaml`, `prometheusrule.yaml`, `podmonitor.yaml`,
-`*-cert.yaml`, `*-issuer.yaml`, `*-configmap.yaml`, `datasource.yaml`,
-`rbac.yaml`. CRD schemas
-come from the datreeio CRDs-catalog fallback
-so Flux/cert-manager/ESO/Prometheus-operator types validate out of
-the box. When a new service uses a filename outside that set, add
-it to the filter rather than letting it silently bypass validation.
-Flux's kustomize-controller still catches schema issues
-server-side at reconcile time as a backstop.
+**Lint:**
+the kubeconform CI filter at `.github/workflows/lint.yml` covers raw + Flux-era filenames: `namespace.yaml`, `pv-pvc.yaml`, `secret.example.yaml`, `deployment.yaml`, `*-job.yaml`, `*-cronjob.yaml`, `clusterissuer-*.yaml`, `certificate.yaml`, `ingress-*.yaml`, `middleware-*.yaml`, `netpol-*.yaml`, `redis.yaml`, `helmrelease.yaml`, `*-helmrelease.yaml` (e.g. `postgres-helmrelease.yaml` — a HelmRelease that isn't the directory's main one), `external-secret.yaml`, `clustersecretstore.yaml`, `prometheusrule.yaml`, `podmonitor.yaml`, `*-cert.yaml`, `*-issuer.yaml`, `*-configmap.yaml`, `datasource.yaml`, `rbac.yaml`, `*-plan.yaml`.
+CRD schemas come from the datreeio CRDs-catalog fallback so Flux/cert-manager/ESO/Prometheus-operator types validate out of the box.
+When a new service uses a filename outside that set, add it to the filter rather than letting it silently bypass validation.
+Flux's kustomize-controller still catches schema issues server-side at reconcile time as a backstop.
 
 ## Secrets discipline
 
