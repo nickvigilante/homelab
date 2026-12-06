@@ -3,6 +3,14 @@
 A worker that downloads unfactored composites from [factordb.com](https://factordb.com), factors them, and reports the factors.
 Source, Dockerfile and image build live in [nickvigilante/factordb](https://github.com/nickvigilante/factordb); the image is `ghcr.io/nickvigilante/factordb:<sha7>`, built from `main` only.
 
+## Paused
+
+All factordb work has been paused since 2026-12-05, until the owner says to resume.
+The CronJob has `suspend: true`, and both certifier Deployments have `replicas: 0`; each of those lines carries a `PAUSED` comment.
+Don't change them in any other PR, image bumps included.
+The namespace, PVC, token Secret and PriorityClass stay, so `/data` keeps its database and lockout file.
+To resume, set `suspend: false` and the replicas back to 1 (`deployment.yaml`) and 5 (`deployment-pi.yaml`), drop the `PAUSED` comments, and remove this section.
+
 ## Layout
 
 - `namespace.yaml` is the `factordb` namespace.

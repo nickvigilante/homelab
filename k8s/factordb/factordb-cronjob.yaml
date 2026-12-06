@@ -56,7 +56,9 @@ spec:
   startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
-  suspend: false
+  # PAUSED since 2026-12-05. Leave true until the owner says to resume;
+  # see README.md "Paused".
+  suspend: true
   jobTemplate:
     spec:
       backoffLimit: 0
