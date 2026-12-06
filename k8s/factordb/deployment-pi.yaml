@@ -44,7 +44,8 @@ metadata:
   labels:
     app: factordb-certify-pi
 spec:
-  replicas: 5
+  # PAUSED since 2026-12-05 (5 when running); see README.md "Paused".
+  replicas: 0
   strategy:
     type: Recreate
   selector:
