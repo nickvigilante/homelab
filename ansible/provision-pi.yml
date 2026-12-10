@@ -286,6 +286,9 @@
     # pipefail: without it a failed curl feeds `sh -` an empty script,
     # which exits 0 and leaves no k3s-agent unit behind (pippin,
     # 2026-12-05, when DNS died behind an unsigned Tailnet Lock node).
+    # The `when:` is load-bearing: Ansible templates `cmd` before it
+    # checks `creates:`, and k3s_version is only set for a Pi without
+    # k3s, so `creates:` alone fails every re-run on a joined Pi.
     - name: Install k3s agent
       ansible.builtin.shell:
         executable: /bin/bash
@@ -298,6 +301,7 @@
             INSTALL_K3S_EXEC="agent" \
             sh -
         creates: /usr/local/bin/k3s
+      when: not k3s_binary.stat.exists
 
     - name: Ensure k3s-agent service is enabled and started
       ansible.builtin.systemd:
