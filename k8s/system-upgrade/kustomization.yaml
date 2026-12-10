@@ -11,3 +11,4 @@ resources:
   - https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/crd.yaml
   - https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/system-upgrade-controller.yaml
   - k3s-plan.yaml
+  - gateway-api-crd-helmchartconfig.yaml

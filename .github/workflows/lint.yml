@@ -181,6 +181,15 @@ jobs:
                 -strict \
                 -schema-location default \
                 -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/35b5e9bf768a71b170601e4538140504a8829392/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          # HelmChartConfig needs forceConflicts, which the catalog only
+          # gained after the pin above. Fold this back in when that pin
+          # moves past a4399cc.
+          find k8s -type f -name '*-helmchartconfig.yaml' -print0 \
+            | xargs -0 --no-run-if-empty kubeconform \
+                -summary \
+                -strict \
+                -schema-location default \
+                -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/a4399ccad0107abe43710f9115ac7b404a30c431/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 
   python-tests:
     name: pytest (requesty-coder-sync)

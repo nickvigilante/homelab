@@ -1,0 +1,22 @@
+# Workaround for k3s v1.37.3's gateway-api-crd install loop.
+#
+# The packaged HelmChart sets takeOwnership (which forces serverSide off)
+# and forceConflicts together. A typo in klipper-helm v0.14.0's
+# get_ssa_args means forceConflicts is never dropped, so Helm rejects every
+# upgrade and k3s retries every few seconds (k3s-io/k3s#15097, fixed by
+# k3s-io/klipper-helm#151, first shipped in k3s v1.37.4-rc1).
+#
+# failurePolicy must stay explicit: the HelmChartConfig CRD defaults it to
+# reinstall, which overrides the chart's retry, and a reinstall uninstalls
+# the release -- deleting the Gateway API CRDs and every route with them.
+#
+# Delete this file once the stable channel is at v1.37.4+k3s1 or later
+# (#300). Flux prunes it from the cluster.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: gateway-api-crd
+  namespace: kube-system
+spec:
+  forceConflicts: false
+  failurePolicy: retry
