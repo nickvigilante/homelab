@@ -362,6 +362,10 @@ into `FTLCONF_dns_upstreams`, which locks the field in the admin UI),
 not in `pihole.toml`. Don't add a public resolver alongside it. See
 `k8s/pihole/README.md`.
 
+The k3s nodes themselves do **not** resolve through Pi-hole or MagicDNS.
+They use public upstreams (`system/99-node-upstream-dns.conf` and `tailscale set --accept-dns=false`, both applied by the provisioning playbooks), so Pi-hole can always pull its own image.
+Don't undo that; see "Cluster nodes don't resolve through Pi-hole" in `k8s/pihole/README.md`.
+
 The legacy `*.home` namespace (`jellyfin.home`, `uptime.home`,
 `coder.home`, etc.) has been **fully retired**. Any leftover
 `dns.hosts` entries for `*.home` are dead and can be cleaned up.

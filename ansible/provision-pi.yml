@@ -197,7 +197,7 @@
     - name: Bring up Tailscale with the tag:homelab tag
       ansible.builtin.command:
         cmd: >
-          tailscale up --authkey={{ tailscale_authkey }} --advertise-tags=tag:homelab --hostname={{ inventory_hostname }} --accept-dns=true
+          tailscale up --authkey={{ tailscale_authkey }} --advertise-tags=tag:homelab --hostname={{ inventory_hostname }} --accept-dns=false
       register: tailscale_up
       changed_when: "'Success.' in tailscale_up.stdout or tailscale_up.stdout == ''"
       when: not tailscale_running
@@ -205,6 +205,47 @@
       failed_when:
         - tailscale_up.rc != 0
         - "'already authenticated' not in tailscale_up.stderr | default('')"
+
+    # ---- Node DNS: public upstreams, not Pi-hole ------------------------
+    #
+    # Same pair as provision-gandalf.yml: nodes resolve through public
+    # upstreams, so a Pi-hole outage can't block image pulls or the
+    # external lookups of pods scheduled here. See
+    # ../system/99-node-upstream-dns.conf.
+    - name: Ensure resolved drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/resolved.conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install node upstream DNS drop-in
+      ansible.builtin.copy:
+        src: ../system/99-node-upstream-dns.conf
+        dest: /etc/systemd/resolved.conf.d/99-node-upstream-dns.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart systemd-resolved
+
+    # A Pi that was already on the tailnet skipped `tailscale up` above,
+    # so it may still be accepting tailnet DNS.
+    - name: Read Tailscale prefs
+      ansible.builtin.command: tailscale debug prefs
+      register: tailscale_prefs
+      changed_when: false
+      check_mode: false
+
+    - name: Stop accepting tailnet DNS (MagicDNS forwards to Pi-hole)
+      ansible.builtin.command: tailscale set --accept-dns=false
+      when: (tailscale_prefs.stdout | from_json).CorpDNS | default(true)
+      changed_when: true
+
+    # The k3s install below curls get.k3s.io, so resolve through the new
+    # upstreams before it runs rather than at the end of the play.
+    - name: Apply the DNS change before installing k3s
+      ansible.builtin.meta: flush_handlers
 
     # ---- k3s agent ------------------------------------------------------
 
@@ -283,3 +324,8 @@
     - name: Reload systemd
       ansible.builtin.systemd:
         daemon_reload: true
+
+    - name: Restart systemd-resolved
+      ansible.builtin.systemd:
+        name: systemd-resolved
+        state: restarted
