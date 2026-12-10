@@ -52,6 +52,22 @@ If the upstream ever moves back to a public resolver, turn it back on.
 the cache is disposable,
 and the root hints and trust anchor ship in the image and are re-seeded on restart.
 
+## Cluster nodes don't resolve through Pi-hole
+
+Pi-hole serves the LAN and the tailnet, but not the k3s nodes themselves.
+Every node runs `tailscale set --accept-dns=false` and a systemd-resolved drop-in pointing at `1.1.1.1` and `9.9.9.9` (`system/99-node-upstream-dns.conf`), both applied by `ansible/provision-gandalf.yml` and `ansible/provision-pi.yml`.
+
+The reason is a startup loop.
+Before this, gandalf resolved through MagicDNS, which forwards to Pi-hole.
+On 2026-12-10 Pi-hole's image had been evicted, so the restarted pod had to pull it again, and the pull failed on `lookup registry-1.docker.io` because Pi-hole was the pod being pulled.
+CoreDNS forwards external names to the node's upstreams, so the same loop would also have cut every pod's external lookups (Flux, ESO, cert-manager).
+
+The cost is small: nodes skip ad-blocking for their own traffic and can't resolve `*.ts.net` names.
+Nothing on the nodes uses those names; agents join over `https://192.168.50.135:6443`.
+
+Don't point a node back at Pi-hole or MagicDNS.
+If Pi-hole is ever stuck in `ImagePullBackOff` on a node that doesn't have this drop-in yet, run `sudo tailscale set --accept-dns=false` there, then delete the pod so the pull is retried.
+
 ## Applying changes
 
 ```sh
