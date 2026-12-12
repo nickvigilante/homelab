@@ -1,0 +1,151 @@
+# promtool unit tests for ../prometheusrule.yaml.
+# Run with scripts/test-alert-rules.sh (it extracts the rule groups from the
+# PrometheusRule's .spec into homelab-alerts.rules.yaml next to this file).
+#
+# Series that stop reporting (`_`) stay visible for Prometheus's 5m lookback,
+# so "metric vanished" cases only fire about 11m in.
+rule_files:
+  - homelab-alerts.rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: CoreDNS goes down
+    interval: 1m
+    input_series:
+      - series: 'up{job="coredns"}'
+        values: '1 1 0x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CoreDNSDown
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: CoreDNSDown
+        exp_alerts:
+          # absent() only copies labels from a bare selector, and
+          # `up{...} == 1` isn't one, so no job label.
+          - exp_labels:
+              severity: critical
+            exp_annotations: &coredns-down-annotations
+              summary: "Cluster DNS (CoreDNS) is down"
+              description: "No CoreDNS replica has been up for 5m, so in-cluster name lookups through 10.43.0.10 are failing. Run `kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide` and describe any pod that isn't Running."
+  - name: CoreDNS series vanish
+    interval: 1m
+    input_series:
+      - series: 'up{job="coredns"}'
+        values: '1 1 _x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: CoreDNSDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations: *coredns-down-annotations
+  - name: CoreDNS healthy
+    interval: 1m
+    input_series:
+      - series: 'up{job="coredns"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CoreDNSDown
+        exp_alerts: []
+  - name: Pi-hole not ready
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="networking",deployment="pihole"}'
+        values: '1 1 0x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PiholeDown
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: PiholeDown
+        exp_alerts:
+          - exp_labels:
+              namespace: networking
+              deployment: pihole
+              severity: critical
+            exp_annotations: &pihole-down-annotations
+              summary: "Pi-hole has no ready pod"
+              description: "Pi-hole has had no ready pod for 5m, so LAN and tailnet DNS is down. Run `kubectl -n networking describe deploy pihole` and `kubectl -n networking get pods -o wide`."
+  - name: Pi-hole metric vanishes
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="networking",deployment="pihole"}'
+        values: '1 1 _x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: PiholeDown
+        exp_alerts:
+          - exp_labels:
+              namespace: networking
+              deployment: pihole
+              severity: critical
+            exp_annotations: *pihole-down-annotations
+  - name: SERVFAIL spike
+    interval: 1m
+    input_series:
+      - series: 'coredns_dns_responses_total{rcode="NOERROR"}'
+        values: '0+120x30'
+      - series: 'coredns_dns_responses_total{rcode="SERVFAIL"}'
+        values: '0x10 0+120x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CoreDNSServfailHigh
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: CoreDNSServfailHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "CoreDNS is answering over 10% of queries with SERVFAIL"
+              description: "50% of CoreDNS answers are SERVFAIL, so its upstream resolvers are unreachable or failing. Check `kubectl -n kube-system logs -l k8s-app=kube-dns --tail=50` and the nodes' DNS (system/99-node-upstream-dns.conf)."
+  - name: SERVFAIL at a normal level
+    interval: 1m
+    input_series:
+      - series: 'coredns_dns_responses_total{rcode="NOERROR"}'
+        values: '0+120x30'
+      - series: 'coredns_dns_responses_total{rcode="SERVFAIL"}'
+        values: '0+3x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: CoreDNSServfailHigh
+        exp_alerts: []
+  - name: No SERVFAIL series at all
+    interval: 1m
+    input_series:
+      - series: 'coredns_dns_responses_total{rcode="NOERROR"}'
+        values: '0+120x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: CoreDNSServfailHigh
+        exp_alerts: []
+  - name: Frequent restarts
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="coder",pod="coder-x",container="coder"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ContainerRestartingOften
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: ContainerRestartingOften
+        exp_alerts:
+          - exp_labels:
+              namespace: coder
+              pod: coder-x
+              container: coder
+              severity: warning
+            exp_annotations:
+              summary: "Container coder/coder-x (coder) restarted 40 times in the last hour"
+              description: "Container has restarted more than 5 times in an hour. Run `kubectl -n coder logs coder-x -c coder --previous` to see why it last exited."
+  - name: Occasional restarts
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="coder",pod="coder-x",container="coder"}'
+        values: '0+0.05x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ContainerRestartingOften
+        exp_alerts: []

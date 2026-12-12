@@ -82,3 +82,62 @@ spec:
           annotations:
             summary: "Weekly restic restore-verification drill has not succeeded in over 8d"
             description: "No successful restic-verify CronJob run in >8d -- the backups are currently unverified. Check `kubectl -n backup get jobs` and the most recent restic-verify job's logs."
+        # Cluster DNS (#303). From 2026-12-09 13:15Z to 2026-12-10 14:15Z the
+        # single CoreDNS replica was stuck on a node that couldn't pull its
+        # pause image, and nothing alerted on it directly. absent(up == 1)
+        # fires both when CoreDNS is scraped but down and when no CoreDNS
+        # target exists at all. Delivery works during the outage only because
+        # Alertmanager resolves its SMTP relay through public DNS (dnsPolicy
+        # in k8s/kube-prometheus-stack/values.yaml).
+        - alert: CoreDNSDown
+          expr: |
+            absent(up{job="coredns"} == 1)
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Cluster DNS (CoreDNS) is down"
+            description: "No CoreDNS replica has been up for 5m, so in-cluster name lookups through 10.43.0.10 are failing. Run `kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide` and describe any pod that isn't Running."
+        # Pi-hole serves DNS to the LAN and tailnet. Its readiness probe checks
+        # Pi-hole's own `dns` status flag, so "no ready pod" means DNS is down,
+        # not merely that the container is starting. The absent() branch keeps
+        # this firing if the Deployment or its kube-state-metrics series
+        # disappears; it carries the same labels as the first branch.
+        - alert: PiholeDown
+          expr: |
+            max by (namespace, deployment) (kube_deployment_status_replicas_available{namespace="networking", deployment="pihole"}) < 1
+            or
+            absent(kube_deployment_status_replicas_available{namespace="networking", deployment="pihole"})
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Pi-hole has no ready pod"
+            description: "Pi-hole has had no ready pod for 5m, so LAN and tailnet DNS is down. Run `kubectl -n networking describe deploy pihole` and `kubectl -n networking get pods -o wide`."
+        # CoreDNS up but failing upstream lookups. The SERVFAIL share peaked
+        # at 4.6% in the normal week before the 2026-12-09 outage and at 41%
+        # during it, so 10% sits well clear of both. With no SERVFAIL series
+        # at all (a freshly started CoreDNS) the expression is empty, not 0.
+        - alert: CoreDNSServfailHigh
+          expr: |
+            sum(rate(coredns_dns_responses_total{rcode="SERVFAIL"}[5m]))
+              / sum(rate(coredns_dns_responses_total[5m])) > 0.10
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CoreDNS is answering over 10% of queries with SERVFAIL"
+            description: "{{ $value | humanizePercentage }} of CoreDNS answers are SERVFAIL, so its upstream resolvers are unreachable or failing. Check `kubectl -n kube-system logs -l k8s-app=kube-dns --tail=50` and the nodes' DNS (system/99-node-upstream-dns.conf)."
+        # The chart's KubePodCrashLooping needs 15 unbroken minutes in
+        # CrashLoopBackOff. Coder restarted ~14 times an hour during the
+        # 2026-12-09 outage but ran briefly between crashes, so that rule never
+        # fired. Counting restarts catches the pattern regardless of backoff.
+        - alert: ContainerRestartingOften
+          expr: |
+            max by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[1h])) > 5
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Container {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) restarted {{ $value | humanize }} times in the last hour"
+            description: "Container has restarted more than 5 times in an hour. Run `kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c {{ $labels.container }} --previous` to see why it last exited."
