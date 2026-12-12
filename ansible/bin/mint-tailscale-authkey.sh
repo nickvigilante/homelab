@@ -12,9 +12,13 @@
 #   OAuth client itself doesn't expire, so the rotation is self-service.
 #
 # Requires:
-#   - `~/.homelab-opentofu.env` with TF_VAR_tailscale_oauth_client_{id,secret}
-#   - The `opentofu-homelab` OAuth client must have the `auth_keys` scope
-#     (write) and `tag:homelab` in its allowed tags. See `../README.md`.
+#   - `~/.homelab-opentofu.env` with TAILSCALE_AUTHKEY_MINTER_CLIENT_{ID,SECRET}
+#   - Those are the "auth-key minter" OAuth client, which needs only the
+#     `auth_keys` scope (write) with `tag:homelab` in its allowed tags.
+#     It is deliberately not the OpenTofu client: that one can rewrite
+#     the tailnet policy, and its credentials also sit in GitHub Actions
+#     secrets, so it shouldn't be able to mint tagged node keys too.
+#     See `../README.md`.
 #   - curl + jq on PATH
 #
 # Usage:
@@ -51,7 +55,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h | --help)
-      sed -n '2,30p' "$0" | sed 's/^# \?//'
+      sed -n '2,/^$/p' "$0" | sed 's/^# \?//'
       exit 0
       ;;
     *)
@@ -86,19 +90,28 @@ fi
 # shellcheck disable=SC1090
 set -a && source "$ENV_FILE" && set +a
 
-: "${TF_VAR_tailscale_oauth_client_id:?TF_VAR_tailscale_oauth_client_id unset (check $ENV_FILE)}"
-: "${TF_VAR_tailscale_oauth_client_secret:?TF_VAR_tailscale_oauth_client_secret unset (check $ENV_FILE)}"
+: "${TAILSCALE_AUTHKEY_MINTER_CLIENT_ID:?TAILSCALE_AUTHKEY_MINTER_CLIENT_ID unset (check $ENV_FILE; see ../README.md)}"
+: "${TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET:?TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET unset (check $ENV_FILE; see ../README.md)}"
 
 # ---- Exchange client credentials for an access token -------------------
-ACCESS_TOKEN="$(
-  curl -sS --fail \
-    -u "${TF_VAR_tailscale_oauth_client_id}:${TF_VAR_tailscale_oauth_client_secret}" \
+# --fail-with-body keeps Tailscale's error message, which says which scope
+# or tag it refused; plain --fail discards it. Only a failed response is
+# ever printed: a successful one holds the token.
+if ! TOKEN_RESPONSE="$(
+  curl -sS --fail-with-body \
+    -u "${TAILSCALE_AUTHKEY_MINTER_CLIENT_ID}:${TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET}" \
     -d "grant_type=client_credentials&scope=auth_keys" \
-    https://api.tailscale.com/api/v2/oauth/token | jq -r .access_token
-)"
+    https://api.tailscale.com/api/v2/oauth/token
+)"; then
+  echo "OAuth token exchange failed. Tailscale said:" >&2
+  echo "$TOKEN_RESPONSE" >&2
+  echo "Check the client ID and secret, and that the auth-key minter client has the 'auth_keys' scope." >&2
+  exit 77
+fi
+ACCESS_TOKEN="$(jq -r .access_token <<<"$TOKEN_RESPONSE")"
 
 if [[ -z "$ACCESS_TOKEN" || "$ACCESS_TOKEN" == "null" ]]; then
-  echo "OAuth token exchange failed. Verify the opentofu-homelab client has the 'auth_keys' scope." >&2
+  echo "OAuth token exchange returned no access token." >&2
   exit 77
 fi
 
@@ -132,14 +145,19 @@ BODY="$(
 )"
 
 # ---- Mint the key ------------------------------------------------------
-RESPONSE="$(
-  curl -sS --fail \
+if ! RESPONSE="$(
+  curl -sS --fail-with-body \
     -X POST \
     -H "Authorization: Bearer $ACCESS_TOKEN" \
     -H "Content-Type: application/json" \
     -d "$BODY" \
     https://api.tailscale.com/api/v2/tailnet/-/keys
-)"
+)"; then
+  echo "Creating the auth key failed (token exchange succeeded). Tailscale said:" >&2
+  echo "$RESPONSE" >&2
+  echo "Check that the auth-key minter client has the 'auth_keys' write scope and lists $TAG among its tags." >&2
+  exit 78
+fi
 
 KEY="$(echo "$RESPONSE" | jq -r .key)"
 KEY_ID="$(echo "$RESPONSE" | jq -r .id)"

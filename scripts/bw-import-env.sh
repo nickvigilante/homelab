@@ -34,7 +34,8 @@
 # local file path, not a secret, so it is not imported):
 #
 #   TF_VAR_tailscale_oauth_client_id    TF_VAR_tailscale_oauth_client_secret
-#   AWS_ACCESS_KEY_ID                   AWS_SECRET_ACCESS_KEY
+#   TAILSCALE_AUTHKEY_MINTER_CLIENT_ID  TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET
+#   AWS_ACCESS_KEY_ID                  AWS_SECRET_ACCESS_KEY
 #   TF_VAR_github_app_id                TF_VAR_github_app_installation_id
 #   TF_VAR_github_app_pem_contents
 #   TF_VAR_ci_aws_access_key_id         TF_VAR_ci_aws_secret_access_key
@@ -46,6 +47,7 @@
 #   ./scripts/bw-import-env.sh --item "Homelab OpenTofu" --dry-run \
 #     ~/.homelab-opentofu.env \
 #     TF_VAR_tailscale_oauth_client_id TF_VAR_tailscale_oauth_client_secret \
+#     TAILSCALE_AUTHKEY_MINTER_CLIENT_ID TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET \
 #     AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY \
 #     TF_VAR_github_app_id TF_VAR_github_app_installation_id \
 #     TF_VAR_github_app_pem_contents \
@@ -58,6 +60,8 @@
 #   BWS_PROJECT_ID=<Homelab-IaC project uuid> ./scripts/bws-bootstrap-secrets.sh <<'EOF'
 #   TF_VAR_tailscale_oauth_client_id|Homelab OpenTofu|TF_VAR_tailscale_oauth_client_id|
 #   TF_VAR_tailscale_oauth_client_secret|Homelab OpenTofu|TF_VAR_tailscale_oauth_client_secret|
+#   TAILSCALE_AUTHKEY_MINTER_CLIENT_ID|Homelab OpenTofu|TAILSCALE_AUTHKEY_MINTER_CLIENT_ID|
+#   TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET|Homelab OpenTofu|TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET|
 #   AWS_ACCESS_KEY_ID|Homelab OpenTofu|AWS_ACCESS_KEY_ID|
 #   AWS_SECRET_ACCESS_KEY|Homelab OpenTofu|AWS_SECRET_ACCESS_KEY|
 #   TF_VAR_github_app_id|Homelab OpenTofu|TF_VAR_github_app_id|
