@@ -1,15 +1,21 @@
 # DNS outage alerting Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:**
+> REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task.
+> Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Losing Pi-hole or cluster DNS sends an email within about 10 minutes (#303).
+**Goal:**
+Losing Pi-hole or cluster DNS sends an email within about 10 minutes (#303).
 
-**Architecture:** Four new rules in the Flux-applied `homelab-alerts` PrometheusRule, unit-tested with `promtool test rules` in CI.
+**Architecture:**
+Four new rules in the Flux-applied `homelab-alerts` PrometheusRule, unit-tested with `promtool test rules` in CI.
 Alertmanager's pod switches to public resolvers (`dnsPolicy: None`), so its SMTP lookup no longer depends on CoreDNS; that ships with a pinned manual `helm upgrade`.
 
-**Tech Stack:** prometheus-operator PrometheusRule, promtool 3.14.0 (container `quay.io/prometheus/prometheus:v3.14.0`), kube-prometheus-stack chart 89.1.0, yq, GitHub Actions.
+**Tech Stack:**
+prometheus-operator PrometheusRule, promtool 3.14.0 (container `quay.io/prometheus/prometheus:v3.14.0`), kube-prometheus-stack chart 89.1.0, yq, GitHub Actions.
 
-**Spec:** `docs/superpowers/specs/2026-12-11-dns-outage-alerting-design.md`
+**Spec:**
+`docs/superpowers/specs/2026-12-11-dns-outage-alerting-design.md`
 
 ## Global Constraints
 
@@ -17,15 +23,20 @@ Alertmanager's pod switches to public resolvers (`dnsPolicy: None`), so its SMTP
 - Alertmanager resolvers are exactly `1.1.1.1` and `9.9.9.9` (same as `system/99-node-upstream-dns.conf`).
 - promtool image tag matches the live Prometheus: `v3.14.0`.
 - Comments follow the repo pattern: each rule gets a `#` comment explaining why it exists and why its threshold, not what the expression does.
-- Commits end with `Assisted-by: AI`; no vendor or model names. PR body ends with `---` then `🤖 Built with AI assistance.`
+- Commits end with `Assisted-by: AI`; no vendor or model names.
+  PR body ends with `---` then `🤖 Built with AI assistance.`
 - Markdown: one sentence per line; write "and", never `+`.
 
 ## Review Focus
 
-1. CoreDNS series disappear entirely (pod deleted, nothing scraped) — `CoreDNSDown` must still fire. Test in Task 1.
-2. The Pi-hole Deployment metric disappears (Deployment deleted or kube-state-metrics lost it) — `PiholeDown` must still fire. Test in Task 1.
-3. A freshly started CoreDNS has no `rcode="SERVFAIL"` series at all (true today) — `CoreDNSServfailHigh` must stay silent, not error. Test in Task 1.
-4. Alertmanager must not need any in-cluster name after the switch. Its only receiver is the external SMTP relay and it runs 1 replica; Task 2 asserts both before applying.
+1. CoreDNS series disappear entirely (pod deleted, nothing scraped) — `CoreDNSDown` must still fire.
+   Test in Task 1.
+2. The Pi-hole Deployment metric disappears (Deployment deleted or kube-state-metrics lost it) — `PiholeDown` must still fire.
+   Test in Task 1.
+3. A freshly started CoreDNS has no `rcode="SERVFAIL"` series at all (true today) — `CoreDNSServfailHigh` must stay silent, not error.
+   Test in Task 1.
+4. Alertmanager must not need any in-cluster name after the switch.
+   Its only receiver is the external SMTP relay and it runs 1 replica; Task 2 asserts both before applying.
 5. The test email is real and goes to the admin inbox; the user must be told before it's sent, and the executor confirms delivery with them rather than assuming it.
 
 ______________________________________________________________________
@@ -48,12 +59,15 @@ ______________________________________________________________________
 
 - [ ] **Step 1: Write the script `scripts/test-alert-rules.sh`**
 
-Bash, `set -euo pipefail`. Make a temp dir, write `yq '.spec' k8s/homelab-monitoring/prometheusrule.yaml` to `<tmp>/homelab-alerts.rules.yaml`, copy `k8s/homelab-monitoring/tests/homelab-alerts.test.yaml` beside it, then run `docker run --rm -v <tmp>:/w -w /w --entrypoint /bin/promtool quay.io/prometheus/prometheus:v3.14.0` twice: `check rules homelab-alerts.rules.yaml`, then `test rules homelab-alerts.test.yaml`. Remove the temp dir on exit (`trap`).
+Bash, `set -euo pipefail`.
+Make a temp dir, write `yq '.spec' k8s/homelab-monitoring/prometheusrule.yaml` to `<tmp>/homelab-alerts.rules.yaml`, copy `k8s/homelab-monitoring/tests/homelab-alerts.test.yaml` beside it, then run `docker run --rm -v <tmp>:/w -w /w --entrypoint /bin/promtool quay.io/prometheus/prometheus:v3.14.0` twice: `check rules homelab-alerts.rules.yaml`, then `test rules homelab-alerts.test.yaml`.
+Remove the temp dir on exit (`trap`).
 Run from the repo root (resolve it with `git rev-parse --show-toplevel` before the docker calls).
 
 - [ ] **Step 2: Write the failing tests in `k8s/homelab-monitoring/tests/homelab-alerts.test.yaml`**
 
-`rule_files: [homelab-alerts.rules.yaml]`, `evaluation_interval: 1m`. One `tests:` entry per case, `interval: 1m`:
+`rule_files: [homelab-alerts.rules.yaml]`, `evaluation_interval: 1m`.
+One `tests:` entry per case, `interval: 1m`:
 
 | Case                    | Input series                                                                                                                   | `alert_rule_test`                               | Expected                                                                                                                                                       |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -72,8 +86,7 @@ Assert `exp_labels` only; don't assert annotations.
 
 - [ ] **Step 3: Run the script; verify the new cases fail**
 
-Run: `scripts/test-alert-rules.sh`
-Expected: `check rules` passes (existing 5 rules), `test rules` FAILS on each new case with "alertname … not found" style mismatches.
+Run: `scripts/test-alert-rules.sh` Expected: `check rules` passes (existing 5 rules), `test rules` FAILS on each new case with "alertname … not found" style mismatches.
 
 - [ ] **Step 4: Add the four rules to `k8s/homelab-monitoring/prometheusrule.yaml`**
 
@@ -89,8 +102,7 @@ Comments carry the why: the Dec 9–10 outage had no direct alert; Pi-hole's rea
 
 - [ ] **Step 5: Run the script; verify everything passes**
 
-Run: `scripts/test-alert-rules.sh`
-Expected: `SUCCESS` from both `check rules` and `test rules`.
+Run: `scripts/test-alert-rules.sh` Expected: `SUCCESS` from both `check rules` and `test rules`.
 
 - [ ] **Step 6: Add the CI job to `.github/workflows/lint.yml`**
 
@@ -98,11 +110,13 @@ New top-level job `alert-rules` (name `promtool (alert rules)`), `runs-on: ubunt
 
 - [ ] **Step 7: Add four rows to the alerts table in `k8s/homelab-monitoring/README.md`**
 
-Same three columns as the existing rows (alert, what it means, first response). Add one sentence under the table saying `scripts/test-alert-rules.sh` runs the rule tests locally and in CI.
+Same three columns as the existing rows (alert, what it means, first response).
+Add one sentence under the table saying `scripts/test-alert-rules.sh` runs the rule tests locally and in CI.
 
 - [ ] **Step 8: Run pre-commit and commit**
 
-Run: `pre-commit run` (staged files). Expected: all hooks pass (yamlfmt/yamllint may be skipped locally if absent; CI runs them).
+Run: `pre-commit run` (staged files).
+Expected: all hooks pass (yamlfmt/yamllint may be skipped locally if absent; CI runs them).
 
 ```bash
 git add k8s/homelab-monitoring scripts/test-alert-rules.sh .github/workflows/lint.yml
@@ -129,8 +143,7 @@ If either differs, stop: a second replica or an in-cluster webhook receiver woul
 
 - [ ] **Step 2: Render the chart and verify the field is absent today**
 
-Run: `helm template kps prometheus-community/kube-prometheus-stack --version 89.1.0 -n monitoring -f k8s/kube-prometheus-stack/values.yaml --show-only templates/alertmanager/alertmanager.yaml | yq '.spec.dnsPolicy'`
-Expected: `null`.
+Run: `helm template kps prometheus-community/kube-prometheus-stack --version 89.1.0 -n monitoring -f k8s/kube-prometheus-stack/values.yaml --show-only templates/alertmanager/alertmanager.yaml | yq '.spec.dnsPolicy'` Expected: `null`.
 
 - [ ] **Step 3: Add `dnsPolicy: None` and `dnsConfig.nameservers: ["1.1.1.1", "9.9.9.9"]` under `alertmanagerSpec`**
 
@@ -150,19 +163,16 @@ git commit -m "fix(alertmanager): resolve the SMTP relay without cluster DNS"
 
 - [ ] **Step 6: Apply with a pinned upgrade (after the user approves applying from the branch)**
 
-Run: `helm upgrade kps prometheus-community/kube-prometheus-stack -n monitoring --version 89.1.0 -f k8s/kube-prometheus-stack/values.yaml`
-Then: `kubectl -n monitoring rollout status statefulset/alertmanager-kps-kube-prometheus-stack-alertmanager --timeout=5m`.
+Run: `helm upgrade kps prometheus-community/kube-prometheus-stack -n monitoring --version 89.1.0 -f k8s/kube-prometheus-stack/values.yaml` Then: `kubectl -n monitoring rollout status statefulset/alertmanager-kps-kube-prometheus-stack-alertmanager --timeout=5m`.
 Expected: release status `deployed`, chart still `kube-prometheus-stack-89.1.0`.
 
 - [ ] **Step 7: Verify the resolver in the live pod**
 
-Run: `kubectl -n monitoring exec alertmanager-kps-kube-prometheus-stack-alertmanager-0 -c alertmanager -- cat /etc/resolv.conf`
-Expected: exactly the two `nameserver` lines, no `search` line, no `10.43.0.10`.
+Run: `kubectl -n monitoring exec alertmanager-kps-kube-prometheus-stack-alertmanager-0 -c alertmanager -- cat /etc/resolv.conf` Expected: exactly the two `nameserver` lines, no `search` line, no `10.43.0.10`.
 
 - [ ] **Step 8: Send one test alert (tell the user first; it emails the admin inbox)**
 
-Run: `kubectl -n monitoring exec alertmanager-kps-kube-prometheus-stack-alertmanager-0 -c alertmanager -- amtool --alertmanager.url=http://localhost:9093 alert add DNSBypassTest severity=warning --annotation=summary="Test: Alertmanager email without cluster DNS (#303)"`
-Then check: `kubectl -n monitoring logs alertmanager-kps-kube-prometheus-stack-alertmanager-0 -c alertmanager --since=5m | rg -i 'notify|error'` shows no SMTP or lookup errors.
+Run: `kubectl -n monitoring exec alertmanager-kps-kube-prometheus-stack-alertmanager-0 -c alertmanager -- amtool --alertmanager.url=http://localhost:9093 alert add DNSBypassTest severity=warning --annotation=summary="Test: Alertmanager email without cluster DNS (#303)"` Then check: `kubectl -n monitoring logs alertmanager-kps-kube-prometheus-stack-alertmanager-0 -c alertmanager --since=5m | rg -i 'notify|error'` shows no SMTP or lookup errors.
 Expected: the user confirms the email arrived.
 The alert has no `endsAt`, so Alertmanager resolves it after `resolve_timeout` (default 5m) and, because `send_resolved: true`, sends a second "resolved" email; tell the user to expect two.
 

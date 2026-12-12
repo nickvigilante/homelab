@@ -9,7 +9,8 @@ There were two gaps.
 No rule watched CoreDNS or Pi-hole directly.
 And even a rule that had fired could not have been delivered: Alertmanager looks up `smtp.forwardemail.net` through cluster DNS, the thing that was down.
 
-**Done when:** losing Pi-hole or cluster DNS sends an email within about 10 minutes.
+**Done when:**
+losing Pi-hole or cluster DNS sends an email within about 10 minutes.
 
 ## Goals
 
@@ -21,15 +22,22 @@ And even a rule that had fired could not have been delivered: Alertmanager looks
 
 ## Non-goals
 
-- A black-box DNS probe (blackbox-exporter or an Uptime Kuma DNS monitor). The readiness-based rules cover the failure we saw; a probe can come later if Pi-hole ever fails while still passing its readiness probe.
+- A black-box DNS probe (blackbox-exporter or an Uptime Kuma DNS monitor).
+  The readiness-based rules cover the failure we saw; a probe can come later if Pi-hole ever fails while still passing its readiness probe.
 - A Pi-hole metrics exporter.
-- An external dead-man switch for a fully down gandalf. Considered and deferred: it needs an outside service.
-- Fixing the root causes. Those are #302 (CoreDNS replicas) and #304 (reboot safety); PR #297 already took the nodes off Pi-hole.
+- An external dead-man switch for a fully down gandalf.
+  Considered and deferred: it needs an outside service.
+- Fixing the root causes.
+  Those are #302 (CoreDNS replicas) and #304 (reboot safety); PR #297 already took the nodes off Pi-hole.
 
 ## Approaches
 
-1. **Alertmanager on public resolvers** (chosen). Set `dnsPolicy: None` with public nameservers on the Alertmanager pod, as #297 did for the nodes. Small, no new services.
-2. Option 1 plus an external dead-man switch pinged by Watchdog. Also catches a fully down cluster, but adds an outside service and its account. Deferred.
+1. **Alertmanager on public resolvers** (chosen).
+   Set `dnsPolicy: None` with public nameservers on the Alertmanager pod, as #297 did for the nodes.
+   Small, no new services.
+2. Option 1 plus an external dead-man switch pinged by Watchdog.
+   Also catches a fully down cluster, but adds an outside service and its account.
+   Deferred.
 
 ## Design
 
@@ -72,5 +80,6 @@ Each alert's description names the first command to run.
 
 ## Left to the builder
 
-- Exact SERVFAIL ratio and restart threshold. 10% and more than 5 an hour are my calls, chosen to stay quiet in normal operation; check them against the last 7 days of data before merging.
+- Exact SERVFAIL ratio and restart threshold.
+  10% and more than 5 an hour are my calls, chosen to stay quiet in normal operation; check them against the last 7 days of data before merging.
 - Whether `promtool` runs in CI or only locally.
