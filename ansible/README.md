@@ -39,7 +39,7 @@ ansible-playbook provision-gandalf.yml \
 | `inventory.yml`                 | Hosts grouped by role (`cluster_servers`, `cluster_agents`, `tailscale_only`). Pi entries are commented out until you image one.                                                                                                                                                                                               |
 | `provision-pi.yml`              | Image-a-Pi-as-k3s-agent flow. Reads the k3s join token from gandalf, brings the Pi up on Tailscale with `tag:homelab`, installs the agent, joins the cluster.                                                                                                                                                                  |
 | `provision-gandalf.yml`         | Idempotent host-config maintenance for gandalf (the control plane). Covers baseline packages, the unattended-upgrades drop-in, and the k3s `secrets-encryption` flag. Not a from-scratch bootstrap — gandalf was set up by hand and this playbook intentionally avoids the risky bits (k3s install, rclone mount, LVM, fstab). |
-| `bin/mint-tailscale-authkey.sh` | Mints a single-use Tailscale auth key via the `opentofu-homelab` OAuth client and writes it to `~/.tailscale-authkey`. Run before each `provision-pi.yml` invocation.                                                                                                                                                          |
+| `bin/mint-tailscale-authkey.sh` | Mints a single-use Tailscale auth key via the dedicated "auth-key minter" OAuth client and writes it to `~/.tailscale-authkey`. Run before each `provision-pi.yml` invocation.                                                                                                                                                 |
 
 ## When you image a new Pi
 
@@ -54,10 +54,12 @@ ansible-playbook provision-gandalf.yml \
    # Override with --expiry 24h, --out /path, --tag tag:other.
    ```
 
-   The script uses the same `opentofu-homelab` OAuth client credentials
-   that Tofu reads from `~/.homelab-opentofu.env`. The client needs the
-   `auth_keys` scope (Write) and `tag:homelab` in its allowed-tags list
-   — verify in the [Tailscale admin OAuth settings](https://login.tailscale.com/admin/settings/oauth).
+   The script uses the dedicated "auth-key minter" OAuth client, read from `TAILSCALE_AUTHKEY_MINTER_CLIENT_ID` and `TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET` in `~/.homelab-opentofu.env`.
+   That client needs only the `auth_keys` scope (Write), with `tag:homelab` in its allowed tags.
+   Verify it under [Settings → Trust credentials](https://login.tailscale.com/admin/settings/trust-credentials) in the Tailscale admin console.
+   It is deliberately separate from the OpenTofu client.
+   That one can rewrite the tailnet policy, and its credentials also live in the infrastructure repo's GitHub Actions secrets, so it doesn't get the `auth_keys` scope.
+   Both clients' credentials are stored like the rest of the env file: in vault item `Homelab OpenTofu` and BWS project `Homelab-IaC` (see `scripts/bw-import-env.sh`).
 
    Why a script instead of the admin UI? Hand-clicked keys default to a
    90-day expiry and age out unused. Minting on-demand via OAuth gives

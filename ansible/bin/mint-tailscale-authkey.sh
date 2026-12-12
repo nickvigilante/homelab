@@ -12,9 +12,13 @@
 #   OAuth client itself doesn't expire, so the rotation is self-service.
 #
 # Requires:
-#   - `~/.homelab-opentofu.env` with TF_VAR_tailscale_oauth_client_{id,secret}
-#   - The `opentofu-homelab` OAuth client must have the `auth_keys` scope
-#     (write) and `tag:homelab` in its allowed tags. See `../README.md`.
+#   - `~/.homelab-opentofu.env` with TAILSCALE_AUTHKEY_MINTER_CLIENT_{ID,SECRET}
+#   - Those are the "auth-key minter" OAuth client, which needs only the
+#     `auth_keys` scope (write) with `tag:homelab` in its allowed tags.
+#     It is deliberately not the OpenTofu client: that one can rewrite
+#     the tailnet policy, and its credentials also sit in GitHub Actions
+#     secrets, so it shouldn't be able to mint tagged node keys too.
+#     See `../README.md`.
 #   - curl + jq on PATH
 #
 # Usage:
@@ -51,7 +55,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h | --help)
-      sed -n '2,30p' "$0" | sed 's/^# \?//'
+      sed -n '2,/^$/p' "$0" | sed 's/^# \?//'
       exit 0
       ;;
     *)
@@ -86,19 +90,19 @@ fi
 # shellcheck disable=SC1090
 set -a && source "$ENV_FILE" && set +a
 
-: "${TF_VAR_tailscale_oauth_client_id:?TF_VAR_tailscale_oauth_client_id unset (check $ENV_FILE)}"
-: "${TF_VAR_tailscale_oauth_client_secret:?TF_VAR_tailscale_oauth_client_secret unset (check $ENV_FILE)}"
+: "${TAILSCALE_AUTHKEY_MINTER_CLIENT_ID:?TAILSCALE_AUTHKEY_MINTER_CLIENT_ID unset (check $ENV_FILE; see ../README.md)}"
+: "${TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET:?TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET unset (check $ENV_FILE; see ../README.md)}"
 
 # ---- Exchange client credentials for an access token -------------------
 ACCESS_TOKEN="$(
   curl -sS --fail \
-    -u "${TF_VAR_tailscale_oauth_client_id}:${TF_VAR_tailscale_oauth_client_secret}" \
+    -u "${TAILSCALE_AUTHKEY_MINTER_CLIENT_ID}:${TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET}" \
     -d "grant_type=client_credentials&scope=auth_keys" \
     https://api.tailscale.com/api/v2/oauth/token | jq -r .access_token
 )"
 
 if [[ -z "$ACCESS_TOKEN" || "$ACCESS_TOKEN" == "null" ]]; then
-  echo "OAuth token exchange failed. Verify the opentofu-homelab client has the 'auth_keys' scope." >&2
+  echo "OAuth token exchange failed. Verify the auth-key minter client has the 'auth_keys' scope." >&2
   exit 77
 fi
 
