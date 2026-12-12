@@ -79,6 +79,18 @@ alertmanager:
   alertmanagerSpec:
     nodeSelector:
       kubernetes.io/hostname: gandalf
+    # Resolve through public DNS, not CoreDNS (#303). Alertmanager looked up
+    # smtp.forwardemail.net through cluster DNS, so the 2026-12-09 DNS outage
+    # would also have blocked any alert about it. Same resolvers as the nodes
+    # (system/99-node-upstream-dns.conf). Safe only while Alertmanager runs a
+    # single replica (no peer mesh to resolve) and every receiver is outside
+    # the cluster; recheck both before adding a replica or an in-cluster
+    # webhook receiver.
+    dnsPolicy: None
+    dnsConfig:
+      nameservers:
+        - 1.1.1.1
+        - 9.9.9.9
     # Real reachable URL now that forward-auth gates the UI (#137, #117).
     # Replaces the old http://localhost:9093 port-forward placeholder so email
     # notification links are fully clickable.
