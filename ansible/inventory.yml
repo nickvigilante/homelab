@@ -64,11 +64,13 @@ all:
         # Default labels applied to every agent. Override per-host above.
         k3s_node_labels: {}
 
-    # Pi Zero W stays outside k3s (too underpowered). Runs Tailscale as
-    # the tailnet's exit node and nothing else. Currently live on .123
-    # (the old Pi-hole host IP, repurposed in-place 2026-05-12).
-    # Provisioned by hand — pi-zero-exit predates `provision-pi-zero.yml`
-    # which doesn't exist yet.
+    # Pi Zero W stays outside k3s (too underpowered). It ran Tailscale as
+    # the tailnet's exit node on .123 (the old Pi-hole host IP, repurposed
+    # 2026-05-12), but it's out of service: last seen 2026-05-16 and never
+    # joined the current tailnet. gandalf advertises the exit node now.
+    # To bring it back, re-join it to the current tailnet with tag:homelab
+    # and uncomment it below. It was provisioned by hand;
+    # `provision-pi-zero.yml` doesn't exist yet.
     tailscale_only:
       hosts:
 # pi-zero-exit:
