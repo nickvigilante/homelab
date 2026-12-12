@@ -116,6 +116,10 @@ ansible-playbook provision-gandalf.yml \
    #     Tailscale yet. On a Pi where `tailscale status` is Running,
    #     the playbook skips the key check and `tailscale up`, so a
    #     re-run can omit the `--extra-vars` line.
+   #   * Tailnet Lock is on, so the playbook signs the Pi's node key
+   #     on gandalf (one of the trusted lock keys) after it joins.
+   #     Without that signature the Pi is on the tailnet but can't
+   #     reach any peer.
    #   * `--ask-become-pass` is required because sudo on cluster hosts
    #     isn't passwordless. Ansible will use the same password for
    #     both gandalf and the Pi — they need to match (set both up the
