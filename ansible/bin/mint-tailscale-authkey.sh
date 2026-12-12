@@ -94,15 +94,24 @@ set -a && source "$ENV_FILE" && set +a
 : "${TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET:?TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET unset (check $ENV_FILE; see ../README.md)}"
 
 # ---- Exchange client credentials for an access token -------------------
-ACCESS_TOKEN="$(
-  curl -sS --fail \
+# --fail-with-body keeps Tailscale's error message, which says which scope
+# or tag it refused; plain --fail discards it. Only a failed response is
+# ever printed: a successful one holds the token.
+if ! TOKEN_RESPONSE="$(
+  curl -sS --fail-with-body \
     -u "${TAILSCALE_AUTHKEY_MINTER_CLIENT_ID}:${TAILSCALE_AUTHKEY_MINTER_CLIENT_SECRET}" \
     -d "grant_type=client_credentials&scope=auth_keys" \
-    https://api.tailscale.com/api/v2/oauth/token | jq -r .access_token
-)"
+    https://api.tailscale.com/api/v2/oauth/token
+)"; then
+  echo "OAuth token exchange failed. Tailscale said:" >&2
+  echo "$TOKEN_RESPONSE" >&2
+  echo "Check the client ID and secret, and that the auth-key minter client has the 'auth_keys' scope." >&2
+  exit 77
+fi
+ACCESS_TOKEN="$(jq -r .access_token <<<"$TOKEN_RESPONSE")"
 
 if [[ -z "$ACCESS_TOKEN" || "$ACCESS_TOKEN" == "null" ]]; then
-  echo "OAuth token exchange failed. Verify the auth-key minter client has the 'auth_keys' scope." >&2
+  echo "OAuth token exchange returned no access token." >&2
   exit 77
 fi
 
@@ -136,14 +145,19 @@ BODY="$(
 )"
 
 # ---- Mint the key ------------------------------------------------------
-RESPONSE="$(
-  curl -sS --fail \
+if ! RESPONSE="$(
+  curl -sS --fail-with-body \
     -X POST \
     -H "Authorization: Bearer $ACCESS_TOKEN" \
     -H "Content-Type: application/json" \
     -d "$BODY" \
     https://api.tailscale.com/api/v2/tailnet/-/keys
-)"
+)"; then
+  echo "Creating the auth key failed (token exchange succeeded). Tailscale said:" >&2
+  echo "$RESPONSE" >&2
+  echo "Check that the auth-key minter client has the 'auth_keys' write scope and lists $TAG among its tags." >&2
+  exit 78
+fi
 
 KEY="$(echo "$RESPONSE" | jq -r .key)"
 KEY_ID="$(echo "$RESPONSE" | jq -r .id)"
