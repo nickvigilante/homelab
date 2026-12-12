@@ -206,6 +206,26 @@
         - tailscale_up.rc != 0
         - "'already authenticated' not in tailscale_up.stderr | default('')"
 
+    # Tailnet Lock is on, so a node that just joined can't reach any peer
+    # until a trusted lock key signs its node key (pippin sat unsigned on
+    # 2026-12-05). gandalf holds one of the trusted keys. This runs on
+    # every pass, not only after `tailscale up`, so a re-run also signs a
+    # Pi that joined unsigned earlier.
+    - name: Read Tailnet Lock state
+      ansible.builtin.command: tailscale lock status --json
+      register: tailnet_lock_status
+      changed_when: false
+      check_mode: false
+
+    - name: Sign this node's key with gandalf's Tailnet Lock key
+      ansible.builtin.command:
+        cmd: tailscale lock sign {{ (tailnet_lock_status.stdout | from_json).NodeKey | quote }}
+      delegate_to: gandalf
+      changed_when: true
+      when:
+        - (tailnet_lock_status.stdout | from_json).Enabled | default(false)
+        - not ((tailnet_lock_status.stdout | from_json).NodeKeySigned | default(false))
+
     # ---- Node DNS: public upstreams, not Pi-hole ------------------------
     #
     # Same pair as provision-gandalf.yml: nodes resolve through public
