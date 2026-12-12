@@ -13,6 +13,9 @@ CONTAINER_RUNTIME=${CONTAINER_RUNTIME:-docker}
 root=$(git rev-parse --show-toplevel)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# mktemp makes the dir 0700, and the prometheus image runs as `nobody`, so
+# under rootful docker (CI) the container can't read the bind mount.
+chmod 755 "$work"
 
 yq '.spec' "$root/k8s/homelab-monitoring/prometheusrule.yaml" >"$work/homelab-alerts.rules.yaml"
 cp "$root/k8s/homelab-monitoring/tests/homelab-alerts.test.yaml" "$work/"

@@ -28,7 +28,7 @@ Alertmanager's pod switches to public resolvers (`dnsPolicy: None`), so its SMTP
 4. Alertmanager must not need any in-cluster name after the switch. Its only receiver is the external SMTP relay and it runs 1 replica; Task 2 asserts both before applying.
 5. The test email is real and goes to the admin inbox; the user must be told before it's sent, and the executor confirms delivery with them rather than assuming it.
 
----
+______________________________________________________________________
 
 ### Task 1: DNS and restart alert rules, with promtool tests in CI
 
@@ -43,6 +43,7 @@ Alertmanager's pod switches to public resolvers (`dnsPolicy: None`), so its SMTP
 **Interfaces:**
 
 - Produces: alerts `CoreDNSDown`, `PiholeDown` (severity `critical`), `CoreDNSServfailHigh`, `ContainerRestartingOften` (severity `warning`).
+
 - Produces: `scripts/test-alert-rules.sh` — no arguments; exits non-zero if `promtool check rules` or `promtool test rules` fails.
 
 - [ ] **Step 1: Write the script `scripts/test-alert-rules.sh`**
@@ -54,18 +55,18 @@ Run from the repo root (resolve it with `git rev-parse --show-toplevel` before t
 
 `rule_files: [homelab-alerts.rules.yaml]`, `evaluation_interval: 1m`. One `tests:` entry per case, `interval: 1m`:
 
-| Case | Input series | `alert_rule_test` | Expected |
-|---|---|---|---|
-| CoreDNS goes down | `up{job="coredns"}` = `1 1 0x15` | `CoreDNSDown` at `4m`, then at `9m` | `[]` at 4m; at 9m one alert, labels `{job: coredns, severity: critical}` |
-| CoreDNS series vanish | `up{job="coredns"}` = `1 1 _x15` | `CoreDNSDown` at `12m` | one alert, labels `{job: coredns, severity: critical}` (the last sample stays visible for the 5m lookback, so the alert goes pending at ~6m and fires at ~11m) |
-| CoreDNS healthy | `up{job="coredns"}` = `1x15` | `CoreDNSDown` at `10m` | `[]` |
-| Pi-hole not ready | `kube_deployment_status_replicas_available{namespace="networking",deployment="pihole"}` = `1 1 0x15` | `PiholeDown` at `4m`, then `9m` | `[]` at 4m; at 9m one alert with `namespace: networking, deployment: pihole, severity: critical` |
-| Pi-hole metric vanishes | same series = `1 1 _x15` | `PiholeDown` at `12m` | one alert, labels `{namespace: networking, deployment: pihole, severity: critical}` (from the `absent()` branch; same 5m lookback delay as above) |
-| SERVFAIL spike | `coredns_dns_responses_total{rcode="NOERROR"}` = `0+120x30`, `coredns_dns_responses_total{rcode="SERVFAIL"}` = `0x10 0+120x20` | `CoreDNSServfailHigh` at `10m`, then `25m` | `[]` at 10m; at 25m one alert, labels `{severity: warning}` |
-| SERVFAIL normal | NOERROR `0+120x30`, SERVFAIL `0+3x30` (2.5%) | `CoreDNSServfailHigh` at `25m` | `[]` |
-| No SERVFAIL series | NOERROR `0+120x30` only | `CoreDNSServfailHigh` at `25m` | `[]` |
-| Frequent restarts | `kube_pod_container_status_restarts_total{namespace="coder",pod="coder-x",container="coder"}` = `0+1x60` (1/min) | `ContainerRestartingOften` at `10m`, then `40m` | `[]` at 10m; at 40m one alert, labels `{namespace: coder, pod: coder-x, container: coder, severity: warning}` |
-| Occasional restarts | same series = `0+0.05x60` (3/h) | `ContainerRestartingOften` at `40m` | `[]` |
+| Case                    | Input series                                                                                                                   | `alert_rule_test`                               | Expected                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CoreDNS goes down       | `up{job="coredns"}` = `1 1 0x15`                                                                                               | `CoreDNSDown` at `4m`, then at `9m`             | `[]` at 4m; at 9m one alert, labels `{job: coredns, severity: critical}`                                                                                       |
+| CoreDNS series vanish   | `up{job="coredns"}` = `1 1 _x15`                                                                                               | `CoreDNSDown` at `12m`                          | one alert, labels `{job: coredns, severity: critical}` (the last sample stays visible for the 5m lookback, so the alert goes pending at ~6m and fires at ~11m) |
+| CoreDNS healthy         | `up{job="coredns"}` = `1x15`                                                                                                   | `CoreDNSDown` at `10m`                          | `[]`                                                                                                                                                           |
+| Pi-hole not ready       | `kube_deployment_status_replicas_available{namespace="networking",deployment="pihole"}` = `1 1 0x15`                           | `PiholeDown` at `4m`, then `9m`                 | `[]` at 4m; at 9m one alert with `namespace: networking, deployment: pihole, severity: critical`                                                               |
+| Pi-hole metric vanishes | same series = `1 1 _x15`                                                                                                       | `PiholeDown` at `12m`                           | one alert, labels `{namespace: networking, deployment: pihole, severity: critical}` (from the `absent()` branch; same 5m lookback delay as above)              |
+| SERVFAIL spike          | `coredns_dns_responses_total{rcode="NOERROR"}` = `0+120x30`, `coredns_dns_responses_total{rcode="SERVFAIL"}` = `0x10 0+120x20` | `CoreDNSServfailHigh` at `10m`, then `25m`      | `[]` at 10m; at 25m one alert, labels `{severity: warning}`                                                                                                    |
+| SERVFAIL normal         | NOERROR `0+120x30`, SERVFAIL `0+3x30` (2.5%)                                                                                   | `CoreDNSServfailHigh` at `25m`                  | `[]`                                                                                                                                                           |
+| No SERVFAIL series      | NOERROR `0+120x30` only                                                                                                        | `CoreDNSServfailHigh` at `25m`                  | `[]`                                                                                                                                                           |
+| Frequent restarts       | `kube_pod_container_status_restarts_total{namespace="coder",pod="coder-x",container="coder"}` = `0+1x60` (1/min)               | `ContainerRestartingOften` at `10m`, then `40m` | `[]` at 10m; at 40m one alert, labels `{namespace: coder, pod: coder-x, container: coder, severity: warning}`                                                  |
+| Occasional restarts     | same series = `0+0.05x60` (3/h)                                                                                                | `ContainerRestartingOften` at `40m`             | `[]`                                                                                                                                                           |
 
 Assert `exp_labels` only; don't assert annotations.
 
@@ -76,12 +77,12 @@ Expected: `check rules` passes (existing 5 rules), `test rules` FAILS on each ne
 
 - [ ] **Step 4: Add the four rules to `k8s/homelab-monitoring/prometheusrule.yaml`**
 
-| Alert | `expr` | `for` | severity |
-|---|---|---|---|
-| `CoreDNSDown` | `absent(up{job="coredns"} == 1)` | `5m` | critical |
-| `PiholeDown` | `max by (namespace, deployment) (kube_deployment_status_replicas_available{namespace="networking", deployment="pihole"}) < 1 or absent(kube_deployment_status_replicas_available{namespace="networking", deployment="pihole"})` | `5m` | critical |
-| `CoreDNSServfailHigh` | `sum(rate(coredns_dns_responses_total{rcode="SERVFAIL"}[5m])) / sum(rate(coredns_dns_responses_total[5m])) > 0.10` | `5m` | warning |
-| `ContainerRestartingOften` | `max by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[1h])) > 5` | `15m` | warning |
+| Alert                      | `expr`                                                                                                                                                                                                                          | `for` | severity |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | -------- |
+| `CoreDNSDown`              | `absent(up{job="coredns"} == 1)`                                                                                                                                                                                                | `5m`  | critical |
+| `PiholeDown`               | `max by (namespace, deployment) (kube_deployment_status_replicas_available{namespace="networking", deployment="pihole"}) < 1 or absent(kube_deployment_status_replicas_available{namespace="networking", deployment="pihole"})` | `5m`  | critical |
+| `CoreDNSServfailHigh`      | `sum(rate(coredns_dns_responses_total{rcode="SERVFAIL"}[5m])) / sum(rate(coredns_dns_responses_total[5m])) > 0.10`                                                                                                              | `5m`  | warning  |
+| `ContainerRestartingOften` | `max by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[1h])) > 5`                                                                                                                               | `15m` | warning  |
 
 Each gets `summary` and `description` annotations; the description names the first command to run (`kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide`, `kubectl -n networking describe deploy pihole`, CoreDNS logs, `kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c {{ $labels.container }} --previous`).
 Comments carry the why: the Dec 9–10 outage had no direct alert; Pi-hole's readiness probe checks its own `dns` flag; SERVFAIL peaked at 4.6% in the normal week before the outage and 41% during it; the chart's `KubePodCrashLooping` needs 15 unbroken minutes in `CrashLoopBackOff`, which coder's ~14 restarts an hour never gave it.
@@ -117,6 +118,7 @@ git commit -m "feat(monitoring): alert directly on CoreDNS, Pi-hole, and restart
 **Interfaces:**
 
 - Consumes: nothing from Task 1 (independent; can run in either order).
+
 - Produces: Alertmanager pod with `/etc/resolv.conf` containing only `nameserver 1.1.1.1` and `nameserver 9.9.9.9`.
 
 - [ ] **Step 1: Check the safety preconditions**

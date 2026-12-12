@@ -51,12 +51,12 @@ The Alertmanager pod restarts; silences and notification state persist on its PV
 
 ### Rules: `k8s/homelab-monitoring/prometheusrule.yaml` (Flux-applied)
 
-| Alert | Expression (sketch) | `for` | Severity |
-|---|---|---|---|
-| `CoreDNSDown` | `absent(up{job="coredns"} == 1)` | 5m | critical |
-| `CoreDNSServfailHigh` | SERVFAIL share of `coredns_dns_responses_total` over 5m > 10% | 5m | warning |
-| `PiholeDown` | `kube_deployment_status_replicas_available{namespace="networking", deployment="pihole"} < 1` | 5m | critical |
-| `ContainerRestartingOften` | `increase(kube_pod_container_status_restarts_total[1h]) > 5` | 15m | warning |
+| Alert                      | Expression (sketch)                                                                          | `for` | Severity |
+| -------------------------- | -------------------------------------------------------------------------------------------- | ----- | -------- |
+| `CoreDNSDown`              | `absent(up{job="coredns"} == 1)`                                                             | 5m    | critical |
+| `CoreDNSServfailHigh`      | SERVFAIL share of `coredns_dns_responses_total` over 5m > 10%                                | 5m    | warning  |
+| `PiholeDown`               | `kube_deployment_status_replicas_available{namespace="networking", deployment="pihole"} < 1` | 5m    | critical |
+| `ContainerRestartingOften` | `increase(kube_pod_container_status_restarts_total[1h]) > 5`                                 | 15m   | warning  |
 
 `absent(up == 1)` covers both "no CoreDNS pod" and "pod exists but isn't scraped or serving metrics".
 Pi-hole's readiness probe checks Pi-hole's own `dns` status flag, so "not ready" means DNS is down, not just that the container exists.
