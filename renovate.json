@@ -4,6 +4,7 @@
   "timezone": "America/New_York",
   "dependencyDashboard": true,
   "labels": ["dependencies"],
+  "reviewers": ["nickvigilante"],
   "prConcurrentLimit": 5,
   "prHourlyLimit": 0,
   "automerge": false,
