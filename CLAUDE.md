@@ -370,12 +370,12 @@ The legacy `*.home` namespace (`jellyfin.home`, `uptime.home`,
 `coder.home`, etc.) has been **fully retired**. Any leftover
 `dns.hosts` entries for `*.home` are dead and can be cleaned up.
 
-**CoreDNS inside the cluster does not see Pi-hole's records** — it
-uses upstream DNS but is configured separately. So inside a pod,
-`*.vigihome.net` hostnames may NXDOMAIN or resolve to gandalf's
-external IPs (defeating the purpose). Always use cluster-internal
-service DNS for pod-to-pod traffic:
-`<svc>.<namespace>.svc.cluster.local`. Examples:
+**CoreDNS sends `vigihome.net` to Pi-hole through a stub zone.**
+Its default forward goes to the node's public upstreams, which have no `vigihome.net` records, so `k8s/coredns/coredns-custom.yaml` adds a `vigihome.net` stub zone that forwards to Pi-hole's Service.
+Without it, server-side OIDC calls such as Coder's token exchange to `authentik.vigihome.net` fail with `no such host`.
+Even with the stub, a `*.vigihome.net` name resolves to gandalf's external IPs and goes through Traefik.
+Always use cluster-internal service DNS for pod-to-pod traffic: `<svc>.<namespace>.svc.cluster.local`.
+Examples:
 
 - `jellyfin.media.svc.cluster.local:8096`
 - `pihole-web.networking.svc.cluster.local`
