@@ -29,6 +29,20 @@ metadata:
   name: coredns-custom
   namespace: kube-system
 data:
+  # `vigihome.net` has no public A records, and the nodes resolve via
+  # public upstreams (#297), so CoreDNS's default `forward . /etc/resolv.conf`
+  # NXDOMAINs every `*.vigihome.net` name. Pods that call those hosts
+  # server-side (OIDC token exchange to authentik.vigihome.net) need Pi-hole's
+  # wildcard. Image pulls use the node resolver, not CoreDNS, so this does not
+  # bring back the #297 bootstrap loop.
+  vigihome.net.server: |
+    vigihome.net:53 {
+        errors
+        cache 30
+        forward . 10.43.3.132:53 {
+            prefer_udp
+        }
+    }
   home.server: |
     home:53 {
         errors

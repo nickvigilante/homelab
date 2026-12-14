@@ -12,6 +12,10 @@ via `import /etc/coredns/custom/*.server`.
   resolve LAN names like `authentik.home`, `coder.home`,
   `jellyfin.home` etc. without per-pod `hostAliases` workarounds.
 
+- `vigihome.net.server` adds a `vigihome.net:53` stub zone with the same forward.
+  The nodes resolve through public upstreams (#297), and public DNS has no `vigihome.net` records, so without this stub every pod-originated `*.vigihome.net` lookup NXDOMAINs.
+  The symptom is a failed OIDC token exchange: `lookup authentik.vigihome.net on 10.43.0.10:53: no such host`.
+
 ## Apply
 
 ```bash
