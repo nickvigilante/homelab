@@ -191,6 +191,15 @@ jobs:
                 -schema-location default \
                 -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/a4399ccad0107abe43710f9115ac7b404a30c431/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 
+  alert-rules:
+    name: promtool (alert rules)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The runner image ships docker and yq, which the script needs.
+      - name: Check and unit-test the homelab alert rules
+        run: scripts/test-alert-rules.sh
+
   python-tests:
     name: pytest (requesty-coder-sync)
     runs-on: ubuntu-latest
