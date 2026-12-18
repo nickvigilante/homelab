@@ -1,0 +1,19 @@
+# Ollama is batch-style work for evals: when gandalf runs short of CPU or
+# memory, Authentik, Coder, Jellyfin, Pi-hole and every other priority-0
+# workload must win.
+# A negative value puts the pod below them, so the scheduler evicts it first
+# and the kubelet evicts it first under memory pressure.
+# -500 sits above factordb-free (-1000): if both compete, factordb goes first.
+# preemptionPolicy: Never means the pod waits for room and never evicts
+# anything itself.
+#
+# Priority decides scheduling and eviction, not CPU time.
+# CPU time under contention follows the pods' CPU requests (see deployment.yaml).
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: ollama-batch
+value: -500
+globalDefault: false
+preemptionPolicy: Never
+description: Local LLM inference; runs on spare capacity and is evicted before regular services.

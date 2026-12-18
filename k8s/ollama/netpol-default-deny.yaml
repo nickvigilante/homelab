@@ -1,0 +1,10 @@
+# Nothing may reach Ollama unless netpol-allow.yaml says so.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: ollama
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress

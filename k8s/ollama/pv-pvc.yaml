@@ -1,0 +1,49 @@
+# Pre-created PV and PVC for Ollama's model store.
+#
+# Lives on /mnt/storage (the 1.8 TB bulk disk) rather than /opt/<service>/:
+# qwen4:35b-a3b-q4_K_M alone is about 37 GB, and qwen3:8b adds about 5 GB.
+# The root LV is only 438 GB.
+#
+# `type: Directory` (not DirectoryOrCreate) on purpose: kubelet would create a
+# missing dir as root:root 0755, which the uid-1000 pod could not write to.
+# Failing loudly is better, so create it first as nickv on gandalf:
+#
+#   mkdir -p /mnt/storage/ollama && ls -ld /mnt/storage/ollama
+#
+# Not in the restic CronJob: models are re-downloadable with `ollama pull`.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: ollama-models
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  hostPath:
+    path: /mnt/storage/ollama
+    type: Directory
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - gandalf
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models
+  namespace: ollama
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: manual
+  volumeName: ollama-models
+  resources:
+    requests:
+      storage: 100Gi
