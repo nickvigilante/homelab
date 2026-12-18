@@ -23,6 +23,32 @@ ls -ld /mnt/storage/ollama
 
 Expected: owned by `nickv nickv`.
 
+## Pre-flight (Pi-hole, once)
+
+Pi-hole answers every `*.vigihome.net` name with two addresses: gandalf's LAN IP (`192.168.50.135`) first, then its tailnet IP (`100.71.63.31`).
+A laptop that is at home and also on Tailscale normally picks the LAN address.
+Traefik then sees a `192.168.50.x` source, and the tailnet-only allow-list returns 403.
+
+Give `ollama.vigihome.net` a more specific record that returns only the tailnet IP. dnsmasq prefers the most specific `address=` match.
+This is Pi-hole state outside the repo, so set it by hand.
+`--config` replaces the whole array, so repeat the two wildcard lines:
+
+```sh
+# on gandalf, with KUBECONFIG=~/.kube/config
+kubectl -n networking exec deploy/pihole -c pihole -- pihole-FTL --config misc.dnsmasq_lines \
+  '["address=/vigihome.net/192.168.50.135","address=/vigihome.net/100.71.63.31","address=/ollama.vigihome.net/100.71.63.31"]'
+```
+
+Then check that only the tailnet address comes back:
+
+```sh
+dig +short ollama.vigihome.net @192.168.50.135
+```
+
+Expected: `100.71.63.31` and nothing else.
+The nightly restic backup of the Pi-hole PV captures this setting.
+A LAN-only device that resolves the name then reaches a tailnet address it cannot route to and times out, which also denies it.
+
 ## Pull the models (once)
 
 The pull is manual: it is a 37 GB download and not worth automating.
@@ -75,7 +101,10 @@ Otherwise each answer can spend thousands of reasoning tokens, which takes minut
 
 There is no authentication on the Ollama API.
 The `tailnet-only` Traefik Middleware admits `100.64.0.0/10` and nothing else.
-If tailnet callers get 403, Traefik is seeing the node IP instead of the client: fix the Middleware's `ipStrategy`, do not widen the range.
+If a tailnet caller gets 403, first check which address the name resolved to.
+A `192.168.50.x` source means the client took the LAN address, so the Pi-hole override above is missing.
+Only if the client really was on the tailnet and Traefik still saw the node IP, fix the Middleware's `ipStrategy`.
+Do not widen the range.
 Authentik forward-auth is not used because it is a browser-redirect flow and breaks `curl` and SDKs.
 
 The NetworkPolicy allows port 11434 from any pod in the cluster and from the node addresses Traefik uses (`192.168.50.135` and the CNI gateway `10.42.0.1`).

@@ -58,6 +58,9 @@ Callers are pods in the cluster (Coder workspaces, eval jobs) and machines on th
   `ollama` is added to the `reflection-auto-namespaces` list in `k8s/cert-manager/certificate.yaml`.
 - A Traefik `ipAllowList` Middleware admits only `100.64.0.0/10` (the tailnet).
   The Ingress references it as `ollama-tailnet-only@kubernetescrd`.
+- Pi-hole gets a per-host record `address=/ollama.vigihome.net/100.71.63.31`, so a laptop that is both at home and on the tailnet resolves to the tailnet IP.
+  Without it the wildcard's LAN address wins and the allow-list returns 403.
+  Added after the final review; it is Pi-hole state outside the repo, so the README documents it as a manual pre-flight step.
 - Resources: memory request 40 Gi and limit 48 Gi, CPU request 2 and limit 6. A negative PriorityClass with `preemptionPolicy: Never`, modeled on factordb's.
 - Settings: `OLLAMA_NUM_PARALLEL=2`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_CONTEXT_LENGTH=16384`, `OLLAMA_KEEP_ALIVE=30m`.
 - Models pulled once by a documented `kubectl exec`, not by automation.

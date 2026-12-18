@@ -4,13 +4,16 @@
 # flow and would break curl, SDKs and eval scripts.
 # The tailnet (100.64.0.0/10, Tailscale's CGNAT range) is the trust boundary
 # instead.
-# LAN clients still resolve ollama.vigihome.net (Pi-hole's wildcard points at
-# gandalf's LAN IP) but get 403 here.
+# LAN clients get 403 here.
 #
 # This only works because Traefik runs hostNetwork and sees real client
 # addresses.
-# If tailnet callers get 403 after rollout, Traefik is seeing the node IP:
-# fix `ipStrategy`, do not widen the range.
+# It also needs Pi-hole to resolve ollama.vigihome.net to the tailnet IP only
+# (address=/ollama.vigihome.net/100.71.63.31; see README.md).
+# The vigihome wildcard returns the LAN IP too, and a laptop that is at home
+# and on Tailscale would pick it, arrive from 192.168.50.x and get 403.
+# If a tailnet caller gets 403, check which address the name resolved to
+# before touching `ipStrategy`; never widen the range.
 #
 # Referenced from ingress-vigihome.yaml as ollama-tailnet-only@kubernetescrd.
 # Traefik v3 spelling (ipAllowList); the CRD on gandalf also carries the

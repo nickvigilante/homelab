@@ -198,6 +198,9 @@ If it times out, the NetworkPolicy is wrong: fix `netpol-allow.yaml` and re-test
 
 - [ ] **Step 4: Tailnet call and LAN rejection**
 
+Before testing, set the Pi-hole per-host record from the README's "Pre-flight (Pi-hole, once)" and confirm `dig +short ollama.vigihome.net @192.168.50.135` returns only `100.71.63.31`.
+Run the tailnet call from a machine that is both at home on the LAN and on Tailscale, since that is the case the record exists for.
+
 From a tailnet machine, call `https://ollama.vigihome.net/api/tags`.
 Expected: HTTP 200 and both models listed.
 From a LAN-only client, or with a spoofed non-tailnet path if none exists, call the same URL.
