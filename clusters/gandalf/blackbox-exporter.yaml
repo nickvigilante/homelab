@@ -1,0 +1,19 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: blackbox-exporter
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./k8s/blackbox-exporter
+  # Flux owns everything in k8s/blackbox-exporter.
+  prune: true
+  wait: true
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # kps is a hard dependency: the Probe, ServiceMonitor, and PrometheusRule
+  # objects need the CRDs kps installs.
+  dependsOn:
+    - name: kps

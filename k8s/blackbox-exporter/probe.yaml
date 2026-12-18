@@ -1,0 +1,48 @@
+# Probes of gandalf's LAN IP. All run from the blackbox-exporter pod, which
+# is scheduled off gandalf (see helmrelease.yaml). Names start with `lan-` so
+# the LanProbeFailing alert can select them by job.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: lan-pihole-dns
+  namespace: monitoring
+spec:
+  interval: 30s
+  module: dns_vigihome
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static:
+        - 192.168.50.135:53
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: lan-gandalf-tcp
+  namespace: monitoring
+spec:
+  interval: 30s
+  module: tcp_connect
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static:
+        - 192.168.50.135:80
+        - 192.168.50.135:443
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: lan-pihole-https
+  namespace: monitoring
+spec:
+  interval: 30s
+  module: https_pihole
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static:
+        - https://192.168.50.135/admin/login
