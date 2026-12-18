@@ -6,8 +6,15 @@
 #
 # Sizing:
 #   - qwen4:35b-a3b-q4_K_M is about 37 GB resident (mmap'd weights count toward
-#     the cgroup but are reclaimable page cache), so the request is 40Gi and
-#     the limit 48Gi. gandalf has 60 GiB; everything else uses about 8 GiB.
+#     the cgroup but are reclaimable page cache), so the limit is 48Gi.
+#     gandalf has 60 GiB; everything else uses about 8 GiB.
+#   - The memory request is deliberately small (8Gi), far below real usage.
+#     KubeMemoryOvercommit fires when total requests exceed the allocatable
+#     memory of every node except the largest (about 15 GiB here: the Pis).
+#     Everything is pinned to gandalf, so a 40Gi request tripped it for no
+#     benefit; Ollama cannot run on a Pi anyway.
+#     A request far under usage also makes Ollama the first pod the kubelet
+#     evicts under node memory pressure, which is the intent.
 #   - CPU request 2 (the share Ollama is owed under contention), limit 6 of 8
 #     threads, which leaves two for k3s and the rest of the stack.
 #   - Priority class ollama-batch puts it below every regular service.
@@ -77,7 +84,7 @@ spec:
           resources:
             requests:
               cpu: "2"
-              memory: 40Gi
+              memory: 8Gi
             limits:
               cpu: "6"
               memory: 48Gi

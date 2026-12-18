@@ -61,7 +61,8 @@ Callers are pods in the cluster (Coder workspaces, eval jobs) and machines on th
 - Pi-hole gets a per-host record `address=/ollama.vigihome.net/100.71.63.31`, so a laptop that is both at home and on the tailnet resolves to the tailnet IP.
   Without it the wildcard's LAN address wins and the allow-list returns 403.
   Added after the final review; it is Pi-hole state outside the repo, so the README documents it as a manual pre-flight step.
-- Resources: memory request 40 Gi and limit 48 Gi, CPU request 2 and limit 6. A negative PriorityClass with `preemptionPolicy: Never`, modeled on factordb's.
+- Resources: memory request 8 Gi and limit 48 Gi, CPU request 2 and limit 6. The request was 40 Gi at first and was lowered after rollout: it tripped `KubeMemoryOvercommit`, which fires when requests exceed the allocatable memory of all nodes but the largest (about 15 GiB).
+  A negative PriorityClass with `preemptionPolicy: Never`, modeled on factordb's.
 - Settings: `OLLAMA_NUM_PARALLEL=2`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_CONTEXT_LENGTH=16384`, `OLLAMA_KEEP_ALIVE=30m`.
 - Models pulled once by a documented `kubectl exec`, not by automation.
 
