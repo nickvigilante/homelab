@@ -15,13 +15,16 @@ Nothing is applied by hand.
 
 The models PV is `type: Directory`, so the directory must exist and be writable by uid 1000 before the pod can start.
 
+`/mnt/storage` itself is owned by root, so `nickv` cannot create the directory there without `sudo`.
+`install -d` creates it with the right owner in one step.
+
 ```sh
-# on gandalf, as nickv
-mkdir -p /mnt/storage/ollama
-ls -ld /mnt/storage/ollama
+# on gandalf
+sudo install -d -o nickv -g nickv -m 0755 /mnt/storage/ollama
+stat -c '%U:%G %a' /mnt/storage/ollama
 ```
 
-Expected: owned by `nickv nickv`.
+Expected: `nickv:nickv 755`.
 
 ## Pre-flight (Pi-hole, once)
 
