@@ -1,0 +1,118 @@
+# Ollama Deployment and Service. Raw manifests (no Helm chart: only community
+# charts exist and the app is a single Deployment, so raw stays simpler).
+#
+# CPU-only inference on gandalf (the GT 1030 has 2 GB of VRAM, no use here).
+# Models are pulled by hand, once; see README.md.
+#
+# Sizing:
+#   - qwen4:35b-a3b-q4_K_M is about 37 GB resident (mmap'd weights count toward
+#     the cgroup but are reclaimable page cache), so the request is 40Gi and
+#     the limit 48Gi. gandalf has 60 GiB; everything else uses about 8 GiB.
+#   - CPU request 2 (the share Ollama is owed under contention), limit 6 of 8
+#     threads, which leaves two for k3s and the rest of the stack.
+#   - Priority class ollama-batch puts it below every regular service.
+#
+# Image is pinned (never `latest`); bump it here, via a PR.
+# 0.40.22 matches the client brewed on gandalf.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  namespace: ollama
+  labels:
+    app: ollama
+spec:
+  replicas: 1
+  # Recreate: the PVC is ReadWriteOnce and one pod holds the model in memory.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ollama
+  template:
+    metadata:
+      labels:
+        app: ollama
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: gandalf
+      priorityClassName: ollama-batch
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: ollama
+          image: ollama/ollama:0.40.22
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: OLLAMA_HOST
+              value: 0.0.0.0:11434
+            # Models and the Ollama identity key live on the PV; the image's
+            # default of /root/.ollama is not writable as uid 1000.
+            - name: HOME
+              value: /models
+            - name: OLLAMA_MODELS
+              value: /models
+            # Two generations at once: decode is memory-bandwidth bound, so a
+            # second stream shares the weight reads. Past about three, Ollama
+            # competes with k3s for the four physical cores.
+            - name: OLLAMA_NUM_PARALLEL
+              value: "2"
+            - name: OLLAMA_MAX_LOADED_MODELS
+              value: "1"
+            # KV cache scales with context; the native 1M window is far more
+            # than evals need.
+            - name: OLLAMA_CONTEXT_LENGTH
+              value: "16384"
+            - name: OLLAMA_KEEP_ALIVE
+              value: 30m
+          ports:
+            - name: http
+              containerPort: 11434
+              protocol: TCP
+          volumeMounts:
+            - name: models
+              mountPath: /models
+          resources:
+            requests:
+              cpu: "2"
+              memory: 40Gi
+            limits:
+              cpu: "6"
+              memory: 48Gi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: ollama-models
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: ollama
+  labels:
+    app: ollama
+spec:
+  type: ClusterIP
+  selector:
+    app: ollama
+  ports:
+    - name: http
+      port: 11434
+      targetPort: http
+      protocol: TCP

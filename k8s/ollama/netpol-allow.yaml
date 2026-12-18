@@ -1,0 +1,31 @@
+# Who may reach Ollama on 11434:
+#   - any pod in the cluster (Coder workspaces, eval jobs), via the Service;
+#   - Traefik, for the ollama.vigihome.net Ingress.
+#     Traefik runs hostNetwork (see system/traefik-helmchartconfig.yaml), so its
+#     traffic arrives from the node, not from a pod: gandalf's LAN IP or the CNI
+#     gateway address.
+#     The ipBlocks below are a first guess; the rollout test in the plan
+#     confirms which source IP Traefik really uses.
+# The tailnet allow-list (middleware-tailnet-only.yaml) is what keeps LAN
+# clients out; this policy only keeps other namespaces' traffic honest.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ollama-api
+  namespace: ollama
+spec:
+  podSelector:
+    matchLabels:
+      app: ollama
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector: {}
+        - ipBlock:
+            cidr: 192.168.50.135/32
+        - ipBlock:
+            cidr: 10.42.0.1/32
+      ports:
+        - protocol: TCP
+          port: 11434
