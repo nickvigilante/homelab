@@ -94,7 +94,9 @@ Otherwise each answer can spend thousands of reasoning tokens, which takes minut
 
 ## How it is sized
 
-- Memory request 40Gi and limit 48Gi: the Q4 model is about 37 GB, and gandalf has 60 GiB with about 8 GiB used by everything else.
+- Memory request 8Gi and limit 48Gi: the Q4 model is about 37 GB, and gandalf has 60 GiB with about 8 GiB used by everything else.
+  The request is small on purpose: `KubeMemoryOvercommit` fires when total requests exceed the memory of every node except gandalf (about 15 GiB), and a 40Gi request tripped it.
+  The small request also makes Ollama the first pod evicted under memory pressure.
 - CPU request 2 and limit 6 of 8 threads, which leaves two for k3s.
 - The `ollama-batch` priority class (-500) puts the pod below every regular service, so under pressure Ollama is evicted before Authentik, Coder, Jellyfin or Pi-hole.
 - `OLLAMA_NUM_PARALLEL=2` and `OLLAMA_MAX_LOADED_MODELS=1`: decode is memory-bandwidth bound, so a second stream shares the weight reads, but past about three the pod competes with k3s.
