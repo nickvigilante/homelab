@@ -1,0 +1,19 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ollama
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./k8s/ollama
+  # Full Flux takeover -- see kustomization.yaml.
+  prune: true
+  # The PVC binds only once the pod schedules, and the pod stays unready until
+  # the models are pulled by hand, so waiting on health would time out.
+  wait: false
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: infrastructure

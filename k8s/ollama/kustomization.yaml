@@ -8,3 +8,5 @@ resources:
   - netpol-default-deny.yaml
   - netpol-allow.yaml
   - deployment.yaml
+  - middleware-tailnet-only.yaml
+  - ingress-vigihome.yaml

@@ -1,0 +1,26 @@
+# Ollama has no authentication, so the Ingress admits tailnet clients only.
+#
+# Authentik forward-auth is deliberately not used: it is a browser-redirect
+# flow and would break curl, SDKs and eval scripts.
+# The tailnet (100.64.0.0/10, Tailscale's CGNAT range) is the trust boundary
+# instead.
+# LAN clients still resolve ollama.vigihome.net (Pi-hole's wildcard points at
+# gandalf's LAN IP) but get 403 here.
+#
+# This only works because Traefik runs hostNetwork and sees real client
+# addresses.
+# If tailnet callers get 403 after rollout, Traefik is seeing the node IP:
+# fix `ipStrategy`, do not widen the range.
+#
+# Referenced from ingress-vigihome.yaml as ollama-tailnet-only@kubernetescrd.
+# Traefik v3 spelling (ipAllowList); the CRD on gandalf also carries the
+# deprecated ipWhiteList.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: tailnet-only
+  namespace: ollama
+spec:
+  ipAllowList:
+    sourceRange:
+      - 100.64.0.0/10

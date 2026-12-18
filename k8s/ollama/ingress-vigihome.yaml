@@ -1,0 +1,36 @@
+# HTTPS Ingress for Ollama at https://ollama.vigihome.net.
+#
+# Reachable from the tailnet only: the tailnet-only Middleware (see
+# middleware-tailnet-only.yaml) returns 403 to everything else.
+# Pods in the cluster should not use this host; they call
+# http://ollama.ollama.svc.cluster.local:11434 directly.
+#
+# DNS: nothing per-service; Pi-hole's *.vigihome.net wildcard covers it.
+# TLS: `vigihome-tls` is reflected into this namespace because `ollama` is in
+# reflection-auto-namespaces in k8s/cert-manager/certificate.yaml.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ollama-vigihome
+  namespace: ollama
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    # <namespace>-<middleware-name>@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: ollama-tailnet-only@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - ollama.vigihome.net
+      secretName: vigihome-tls
+  rules:
+    - host: ollama.vigihome.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ollama
+                port:
+                  number: 11434

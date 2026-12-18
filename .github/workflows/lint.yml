@@ -153,6 +153,7 @@ jobs:
           find k8s -type f \( \
               -name namespace.yaml \
               -o -name pv-pvc.yaml \
+              -o -name priorityclass.yaml \
               -o -name secret.example.yaml \
               -o -name deployment.yaml \
               -o -name '*-job.yaml' \
