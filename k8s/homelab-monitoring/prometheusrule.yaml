@@ -82,3 +82,23 @@ spec:
           annotations:
             summary: "Weekly restic restore-verification drill has not succeeded in over 8d"
             description: "No successful restic-verify CronJob run in >8d -- the backups are currently unverified. Check `kubectl -n backup get jobs` and the most recent restic-verify job's logs."
+        # A controller that creates a BARE pod (no restartPolicy loop) and
+        # recreates it under the same name when it dies never raises
+        # KubePodCrashLooping: each incarnation is a new pod with restarts=0,
+        # and KubePodNotReady's 15m window never accumulates because the
+        # series resets. The ARC runner listener did exactly this for ~90
+        # minutes on 2026-12-20 (expired PAT, "401 Bad credentials") with no
+        # alert, and with minRunners=0 the only symptom was CI waiting forever.
+        # kube-state-metrics labels every pod series with its uid, so count
+        # distinct uids per (namespace, pod name) instead. Healthy is 1 (2
+        # across a helm upgrade). The loop above produced 30 in 15m. Checked
+        # against 24h of live data: this matched only that loop.
+        - alert: PodRecreatedRepeatedly
+          expr: |
+            count by (namespace, pod) (count by (namespace, pod, uid) (last_over_time(kube_pod_info[15m]))) > 5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} was recreated {{ $value }} times in 15m"
+            description: "A pod with this name keeps dying and being recreated, so it never shows as restarting. Check `kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }}` and the owning controller's logs. For the ARC listener in arc-systems, a 401 usually means the runner PAT expired; see docs/runner-setup.md in homelab-dev-templates."
