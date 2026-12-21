@@ -114,6 +114,40 @@ Authentik forward-auth is not used because it is a browser-redirect flow and bre
 
 The NetworkPolicy allows port 11434 from any pod in the cluster and from the node addresses Traefik uses (`192.168.50.135` and the CNI gateway `10.42.0.1`).
 
+## Use from Coder
+
+Coder's AI Gateway fronts Ollama, so the AI-evals course and workspace tools can call both models with a Coder token.
+The route is `https://coder.vigihome.net/api/v2/ai-gateway/ollama/v1`.
+Authenticate with `Authorization: Bearer <coder token>`; the gateway ignores the `Coder-Session-Token` header.
+Create a token with `coder tokens create`, and pass the model in the request body: `qwen3:8b` or `qwen4:35b-a3b-q4_K_M`.
+
+```sh
+curl -s https://coder.vigihome.net/api/v2/ai-gateway/ollama/v1/chat/completions \
+  -H "Authorization: Bearer $CODER_SESSION_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"qwen3:8b","messages":[{"role":"user","content":"Reply with only: pong"}],"max_tokens":50,"reasoning_effort":"none"}'
+```
+
+`reasoning_effort: "none"` turns thinking off through the gateway; the reply above came back with zero reasoning tokens.
+
+Keep prompts short.
+This CPU reads prompts at about 22 tokens per second for Qwen4 and 14 for `qwen3:8b`, so a 10K-token prompt takes 8 and 12 minutes.
+For that reason no Ollama model is registered for Coder Agents, whose system prompt and tool definitions are large.
+Registering one under Admin settings > AI > Models would add it to the Agents selector.
+
+The provider lives in Coder's database, not in git.
+`scripts/coder-ollama-provider.py` creates or repairs it, using an Owner token:
+
+```sh
+# on gandalf, with a port-forward or the public URL as CODER_URL
+CODER_URL=https://coder.vigihome.net CODER_SESSION_TOKEN=<owner token> \
+  python3 scripts/coder-ollama-provider.py check   # or: apply
+```
+
+The provider's base URL is the in-cluster `http://ollama.ollama.svc.cluster.local:11434/v1`.
+Never use `ollama.vigihome.net` there: its tailnet-only middleware returns 403 to coderd's pod IP.
+Ollama needs no API key, so the script stores the placeholder `ollama`.
+
 ## Backups
 
 The models are not in the restic CronJob.
