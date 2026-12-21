@@ -41,6 +41,16 @@ spec:
     nodeSelector:
       kubernetes.io/hostname: gandalf
     hostNetwork: true
+    # With hostNetwork the pod holds gandalf:80/443, so a surge pod can
+    # never schedule while the old one runs. The chart default
+    # (maxSurge: 1, maxUnavailable: 0) therefore deadlocked the
+    # 3.7.19 -> 3.8.1 rollout for 33h (2026-12-19). Stop the old pod
+    # first; ingress blips for a few seconds per upgrade instead.
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxSurge: 0
+        maxUnavailable: 1
     # Traefik chart 42 (k3s v1.37) reads the type from service.spec.type
     # and ignores the old top-level service.type; with only the old key
     # the Service reverted to LoadBalancer and svclb pods took 80/443,
