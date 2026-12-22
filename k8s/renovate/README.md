@@ -3,6 +3,7 @@
 Self-hosted [Renovate](https://docs.renovatebot.com/), run as a daily CronJob.
 It opens pull requests for outdated Helm chart versions and container image tags.
 It never merges anything: merging a PR is what makes Flux apply the change.
+Every PR it opens requests a review from `nickvigilante` (`reviewers` in `renovate.json`), so each one arrives as a GitHub review-request notification instead of waiting unseen on the dependency dashboard.
 
 ## How a run works
 
