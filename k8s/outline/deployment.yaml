@@ -71,7 +71,7 @@ spec:
         # `production` env and our in-cluster postgres serves plain TCP
         # (PGSSLMODE only affects the app runtime, not the sequelize CLI).
         - name: migrate
-          image: outlinewiki/outline:1.7.1
+          image: outlinewiki/outline:1.14.1
           command: ["node_modules/.bin/sequelize", "db:migrate", "--env=production-ssl-disabled"]
           envFrom:
             - configMapRef:
@@ -94,7 +94,7 @@ spec:
                   key: utils-secret
       containers:
         - name: outline
-          image: outlinewiki/outline:1.7.1
+          image: outlinewiki/outline:1.14.1
           ports:
             - containerPort: 3000
           envFrom:
