@@ -74,5 +74,18 @@ spec:
     # Tier-1 Authentik audit finding 6-ii. The middleware itself lives at
     # system/traefik-strip-auth-headers-middleware.yaml (kube-system ns).
     # Traefik refers to k8s-CRD middlewares as <namespace>-<name>@kubernetescrd.
+    #
+    # Access log (stdout, JSON) so Alloy ships every request to Loki. Added
+    # after an evening where LAN clients could not reach any *.vigihome.net
+    # site and Traefik had no record of whether the requests arrived at all.
+    # Passed as CLI flags rather than the chart's `logs.access` values so the
+    # change does not depend on the chart's values schema (the chart 42 bump
+    # on 2026-12-05 silently ignored an old key and took ingress down).
+    # Request headers are dropped, which keeps Cookie and Authorization out
+    # of the logs; only User-Agent is kept, to tell clients apart.
     additionalArguments:
       - --entryPoints.websecure.http.middlewares=kube-system-strip-auth-headers@kubernetescrd
+      - --accesslog=true
+      - --accesslog.format=json
+      - --accesslog.fields.headers.defaultmode=drop
+      - --accesslog.fields.headers.names.User-Agent=keep

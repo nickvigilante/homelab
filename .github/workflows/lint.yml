@@ -170,6 +170,7 @@ jobs:
               -o -name clustersecretstore.yaml \
               -o -name prometheusrule.yaml \
               -o -name podmonitor.yaml \
+              -o -name probe.yaml \
               -o -name datasource.yaml \
               -o -name rbac.yaml \
               -o -name '*-cert.yaml' \

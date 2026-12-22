@@ -1,0 +1,23 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: lan-probe-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: lan-probes
+      rules:
+        # probe_success is 0 when the probe ran and failed. If the exporter
+        # itself is down, the probe's scrape fails instead and the generic
+        # TargetDown alert covers it, so no separate rule is needed here.
+        # 3m (six 30s probes) rides out a single dropped packet but still
+        # fires within minutes of a real LAN-path outage.
+        - alert: LanProbeFailing
+          expr: |
+            probe_success{job=~"probe/monitoring/lan-.*"} == 0
+          for: 3m
+          labels:
+            severity: warning
+          annotations:
+            summary: "LAN probe {{ $labels.job }} to {{ $labels.instance }} is failing"
+            description: "A probe from a Pi to gandalf's LAN IP has failed for 3m. The job name says which layer: lan-pihole-dns (Pi-hole answering), lan-gandalf-tcp (ports 80/443 accepting connections), lan-pihole-https (Traefik routing with a valid cert). If every layer fails, suspect the network path; if only one fails, suspect that service. Traefik access logs are in Loki."

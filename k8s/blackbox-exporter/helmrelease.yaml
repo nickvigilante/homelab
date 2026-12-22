@@ -1,0 +1,87 @@
+# Blackbox exporter, probing gandalf's LAN-facing services from a Pi.
+# Why it exists and why it runs off gandalf: see README.md.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: blackbox-exporter
+  namespace: monitoring
+spec:
+  releaseName: blackbox-exporter
+  targetNamespace: monitoring
+  interval: 30m
+  chart:
+    spec:
+      chart: prometheus-blackbox-exporter
+      version: "12.1.1"
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+        namespace: flux-system
+  timeout: 5m
+  install:
+    remediation:
+      retries: 3
+  values:
+    fullnameOverride: blackbox-exporter
+    # Anywhere but gandalf. A probe running on the host it probes cannot see
+    # a failure in the LAN path, which is the gap this exporter closes. The
+    # image is multi-arch, so the Pis are fine.
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: NotIn
+                  values:
+                    - gandalf
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 64Mi
+    config:
+      modules:
+        # Plain TCP connect: does anything accept the connection at all?
+        tcp_connect:
+          prober: tcp
+          timeout: 5s
+        # Ask Pi-hole for a vigihome.net name and require the wildcard
+        # record's answer (gandalf's LAN IP). Catches Pi-hole being up but
+        # answering wrongly, which a bare TCP check would miss.
+        dns_vigihome:
+          prober: dns
+          timeout: 5s
+          dns:
+            query_name: pi-hole.vigihome.net
+            query_type: A
+            preferred_ip_protocol: ip4
+            valid_rcodes:
+              - NOERROR
+            validate_answer_rrs:
+              fail_if_not_matches_regexp:
+                - ".*192\\.168\\.50\\.135.*"
+        # Full HTTPS request to Traefik by IP, with the Host header and SNI
+        # set by hand. That exercises TCP, TLS (including certificate
+        # validity for the name) and the ingress route without depending on
+        # DNS, so a failure here is not a DNS failure. Redirects are not
+        # followed: any 2xx or 3xx proves Traefik routed the request.
+        https_pihole:
+          prober: http
+          timeout: 10s
+          http:
+            method: GET
+            preferred_ip_protocol: ip4
+            follow_redirects: false
+            valid_status_codes:
+              - 200
+              - 301
+              - 302
+              - 303
+              - 307
+              - 308
+            headers:
+              Host: pi-hole.vigihome.net
+            tls_config:
+              server_name: pi-hole.vigihome.net
