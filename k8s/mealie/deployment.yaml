@@ -1,0 +1,99 @@
+# Mealie Deployment + Service. Raw manifests -- upstream ships no Helm chart.
+# On trial next to k8s/tandoor; see README.md for how the trial ends.
+#
+# SQLite rather than PostgreSQL: upstream's default, and plenty for a few users.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mealie
+  namespace: mealie
+  labels:
+    app: mealie
+spec:
+  replicas: 1
+  # Recreate: two pods must never have the same SQLite file open.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mealie
+  template:
+    metadata:
+      labels:
+        app: mealie
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: gandalf
+      # No MEALIE_* service variables in the container's environment.
+      enableServiceLinks: false
+      containers:
+        - name: mealie
+          image: ghcr.io/mealie-recipes/mealie:v3.33.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 9000
+              protocol: TCP
+          env:
+            - name: BASE_URL
+              value: "https://mealie.vigihome.net"
+            # Accounts are created by invite link only.
+            - name: ALLOW_SIGNUP
+              value: "false"
+            - name: TZ
+              value: "America/New_York"
+            # Stay signed in on phones for 30 days (the default is 48 hours).
+            - name: TOKEN_TIME
+              value: "720"
+            # The entrypoint starts as root, chowns /app to this uid (`nickv`
+            # on gandalf), then drops to it.
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          startupProbe:
+            httpGet: &probe
+              path: /api/app/about
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: *probe
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: *probe
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mealie-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mealie
+  namespace: mealie
+  labels:
+    app: mealie
+spec:
+  type: ClusterIP
+  selector:
+    app: mealie
+  ports:
+    - name: http
+      port: 9000
+      targetPort: http
+      protocol: TCP

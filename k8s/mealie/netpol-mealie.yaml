@@ -1,0 +1,24 @@
+# Only Traefik may reach Mealie. Traefik runs hostNetwork (see
+# system/traefik-helmchartconfig.yaml), so its traffic arrives from gandalf's
+# LAN IP or the CNI gateway address, not from a pod (same rule as k8s/ollama).
+# kubelet probes come from the node too, so they keep working.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mealie-app-ingress
+  namespace: mealie
+spec:
+  podSelector:
+    matchLabels:
+      app: mealie
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 192.168.50.135/32
+        - ipBlock:
+            cidr: 10.42.0.1/32
+      ports:
+        - port: 9000
+          protocol: TCP

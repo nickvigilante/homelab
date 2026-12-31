@@ -1,0 +1,41 @@
+# Persistent storage for Mealie: one directory holds the SQLite database,
+# recipe photos, in-app backups and the generated signing secret.
+#
+# Snapshotted nightly under tag `mealie-data` (see
+# k8s/backup/backup-cronjob.yaml).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: mealie-data
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  hostPath:
+    path: /opt/mealie/data
+    type: DirectoryOrCreate
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - gandalf
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mealie-data
+  namespace: mealie
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: manual
+  resources:
+    requests:
+      storage: 10Gi
+  volumeName: mealie-data
