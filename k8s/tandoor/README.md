@@ -22,7 +22,10 @@ It has its own local accounts and is not behind Authentik, so an Authentik outag
 
 ## One-time setup
 
-### 1. Create the secrets (before merging)
+### 1. Create the secrets (done)
+
+The three BWS secrets exist and their UUIDs are in `external-secret.yaml`.
+They were created with:
 
 ```sh
 ./scripts/bws-bootstrap-secrets.sh <<'EOF'
@@ -33,8 +36,8 @@ EOF
 ```
 
 The script generates the values, stores them in the `Homelab Tandoor` vault item, and prints one UUID per secret.
-Put those UUIDs into `external-secret.yaml` in place of the `REPLACE_WITH_UUID_OF_*` keys.
-The UUIDs are identifiers, not credentials, so they are safe to commit.
+On a rebuild there is nothing to do here.
+Do not run it again with the same names: BWS would get duplicates.
 
 ### 2. Share the TLS certificate with the namespace (after merging)
 
