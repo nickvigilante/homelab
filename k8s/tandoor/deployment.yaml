@@ -1,0 +1,126 @@
+# Tandoor Deployment + Service. Raw manifests -- upstream ships no Helm chart.
+# On trial next to k8s/mealie; see README.md for how the trial ends.
+#
+# One container: Tandoor 2 bundles nginx (port 80), which serves uploaded
+# photos itself and proxies the rest to gunicorn.
+#
+# Upgrades migrate the database on boot and cannot be rolled back, so check
+# the release notes before merging a Renovate bump.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tandoor
+  namespace: tandoor
+  labels:
+    app: tandoor
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: tandoor
+  template:
+    metadata:
+      labels:
+        app: tandoor
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: gandalf
+      # The default service links inject TANDOOR_PORT=tcp://<ip>:80 (from the
+      # `tandoor` Service), which the image reads as its nginx listen port.
+      enableServiceLinks: false
+      containers:
+        - name: tandoor
+          image: vabene1111/recipes:2.7.12
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          env:
+            - name: ALLOWED_HOSTS
+              value: "tandoor.vigihome.net"
+            - name: CSRF_TRUSTED_ORIGINS
+              value: "https://tandoor.vigihome.net"
+            # Accounts are created by invite link only.
+            - name: ENABLE_SIGNUP
+              value: "0"
+            - name: TZ
+              value: "America/New_York"
+            # Few users: the default of 3 workers only costs memory.
+            - name: GUNICORN_WORKERS
+              value: "2"
+            - name: DB_ENGINE
+              value: "django.db.backends.postgresql"
+            - name: POSTGRES_HOST
+              value: "postgres-postgresql.tandoor.svc.cluster.local"
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              value: "tandoor"
+            - name: POSTGRES_USER
+              value: "tandoor"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tandoor-secrets
+                  key: postgres-password
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: tandoor-secrets
+                  key: secret-key
+          volumeMounts:
+            - name: media
+              mountPath: /opt/recipes/mediafiles
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              # About 600Mi when idle with 2 workers; imports need more.
+              memory: 1536Mi
+          # Probes send the real Host header: ALLOWED_HOSTS rejects the pod IP.
+          # Migrations and static-file collection run before gunicorn starts,
+          # so allow up to 10 minutes on boot.
+          startupProbe:
+            httpGet: &probe
+              path: /accounts/login/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: tandoor.vigihome.net
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: *probe
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: *probe
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: media
+          persistentVolumeClaim:
+            claimName: tandoor-media
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tandoor
+  namespace: tandoor
+  labels:
+    app: tandoor
+spec:
+  type: ClusterIP
+  selector:
+    app: tandoor
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

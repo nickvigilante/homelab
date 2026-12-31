@@ -1,0 +1,60 @@
+# Flux-managed bitnami/postgresql, backing Tandoor. Tandoor recommends
+# PostgreSQL and ships no chart, so it runs standalone here (same pattern as
+# syncstorage-rs).
+#
+# releaseName MUST be `postgres` so the bitnami StatefulSet auto-names its PVC
+# `data-postgres-postgresql-0`, matching pv-pvc.yaml.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: postgres
+  namespace: tandoor
+spec:
+  releaseName: postgres
+  targetNamespace: tandoor
+  interval: 30m
+  # 5m was too short for the syncstorage-rs first install; see that file.
+  timeout: 10m
+  chart:
+    spec:
+      chart: postgresql
+      version: "18.8.17"
+      sourceRef:
+        kind: HelmRepository
+        name: bitnami
+        namespace: flux-system
+  values:
+    # Same digest as the cluster's other postgres instances (18.3.0). The
+    # chart's default tag is a rolling `latest`, so pinning the chart alone
+    # does not pin the image.
+    image:
+      registry: docker.io
+      repository: bitnami/postgresql
+      digest: "sha256:b30a01e1cee6b2018eb86081dd13fef206f0997e705c53286af9eca7558affac"
+
+    auth:
+      username: tandoor
+      database: tandoor
+      existingSecret: tandoor-secrets
+      secretKeys:
+        adminPasswordKey: postgres-superuser-password
+        userPasswordKey: postgres-password
+
+    primary:
+      persistence:
+        enabled: true
+        storageClass: manual
+        existingClaim: data-postgres-postgresql-0
+      nodeSelector:
+        kubernetes.io/hostname: gandalf
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          memory: 512Mi
+
+    # kubelet creates the hostPath dir as root:root, but bitnami postgres runs
+    # as uid 1001.
+    volumePermissions:
+      enabled: true

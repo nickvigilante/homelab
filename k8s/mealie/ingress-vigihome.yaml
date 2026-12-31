@@ -1,0 +1,30 @@
+# HTTPS Ingress for Mealie at https://mealie.vigihome.net.
+# Traefik terminates TLS on websecure (443) and proxies plain HTTP to the
+# mealie Service. vigihome-tls is reflected into the mealie namespace by
+# emberstack/reflector (see k8s/cert-manager/certificate.yaml).
+# DNS: the Pi-hole *.vigihome.net wildcard already resolves this host, on the
+# LAN and the tailnet only.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mealie-vigihome
+  namespace: mealie
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - mealie.vigihome.net
+      secretName: vigihome-tls
+  rules:
+    - host: mealie.vigihome.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mealie
+                port:
+                  number: 9000

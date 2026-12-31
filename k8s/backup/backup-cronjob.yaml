@@ -11,6 +11,9 @@
 #   - /opt/syncstorage-rs/postgres                  (Firefox Sync data: history, tabs, addon
 #                                                    settings; passwords/forms are excluded
 #                                                    client-side, never reach this server)
+#   - /opt/tandoor/postgres                         (Tandoor PostgreSQL data: recipes, meal plans, cook log)
+#   - /opt/tandoor/media                            (Tandoor recipe photos)
+#   - /opt/mealie/data                              (Mealie SQLite DB + recipe photos)
 #   - /mnt/storage/syncthing                        (Syncthing config + Sync folders; the DCIM/Pixel-Downloads
 #                                                    folders are receiveonly from a phone and have no other replica
 #                                                    path, so this backup is the only off-host copy for those files)
@@ -208,6 +211,24 @@ spec:
                     --tag syncstorage-rs-postgres \
                     /backup/syncstorage-rs-postgres 2>&1 | tee -a "$LOG_FILE"
                   echo
+                  echo "=== Tandoor postgres ===" | tee -a "$LOG_FILE"
+                  restic backup \
+                    --host gandalf \
+                    --tag tandoor-postgres \
+                    /backup/tandoor-postgres 2>&1 | tee -a "$LOG_FILE"
+                  echo
+                  echo "=== Tandoor media ===" | tee -a "$LOG_FILE"
+                  restic backup \
+                    --host gandalf \
+                    --tag tandoor-media \
+                    /backup/tandoor-media 2>&1 | tee -a "$LOG_FILE"
+                  echo
+                  echo "=== Mealie data ===" | tee -a "$LOG_FILE"
+                  restic backup \
+                    --host gandalf \
+                    --tag mealie-data \
+                    /backup/mealie-data 2>&1 | tee -a "$LOG_FILE"
+                  echo
                   echo "=== Syncthing data ===" | tee -a "$LOG_FILE"
                   # Excludes Syncthing's database files — they're
                   # the index, which Syncthing rebuilds from the
@@ -293,6 +314,15 @@ spec:
                 - name: syncstorage-rs-postgres
                   mountPath: /backup/syncstorage-rs-postgres
                   readOnly: true
+                - name: tandoor-postgres
+                  mountPath: /backup/tandoor-postgres
+                  readOnly: true
+                - name: tandoor-media
+                  mountPath: /backup/tandoor-media
+                  readOnly: true
+                - name: mealie-data
+                  mountPath: /backup/mealie-data
+                  readOnly: true
                 - name: syncthing-data
                   mountPath: /backup/syncthing
                   readOnly: true
@@ -338,6 +368,20 @@ spec:
                 # change lands before the syncstorage-rs deploy creates
                 # the dir.
                 path: /opt/syncstorage-rs/postgres
+                type: DirectoryOrCreate
+            # DirectoryOrCreate on the next three so the backup doesn't fail if
+            # this change lands before the Tandoor and Mealie deploys do.
+            - name: tandoor-postgres
+              hostPath:
+                path: /opt/tandoor/postgres
+                type: DirectoryOrCreate
+            - name: tandoor-media
+              hostPath:
+                path: /opt/tandoor/media
+                type: DirectoryOrCreate
+            - name: mealie-data
+              hostPath:
+                path: /opt/mealie/data
                 type: DirectoryOrCreate
             - name: syncthing-data
               hostPath:
